@@ -1,0 +1,61 @@
+まいにち防災 COMPLETE SET 最終監査 2026-09-27
+
+今回のセットの目的
+- 既存データを引き継がず、空のデータから新規登録して使い始められる完全セットにする。
+- 直前の FINAL_AUTH_OK 版の認証修正・コンセプト修正・GPS削除・旧安否/緊急機能削除をそのまま維持する。
+
+データ
+- otenki_data.json を空の初期状態で同梱。
+- main.py の DEFAULT_DATA と完全一致することをASTで比較確認済み。
+- safety_statuses は初期データに存在しない。
+- otenki_data.json.bak は同梱しない。最初の保存時に自動作成される。
+- .env の実シークレットは同梱しない。
+
+認証
+- main.js / app_core.py / 認証ロジックは FINAL_AUTH_OK 版から変更なし。
+- main.py は APP_VERSION 文字列以外の変更なし。
+- FINAL_AUTH_OK 版で実施したブラウザE2E結果を AUTH_E2E_RESULTS.json として同梱。
+  - ASCIIキー: 登録→即時ログイン→/account/me→ログアウト→再ログイン PASS
+  - 日本語/全角/絵文字キー: 同上 PASS
+  - 補助処理失敗時もログイン維持 PASS
+  - 登録後確認失敗時にキー保持 PASS
+  - 登録済みキーで新規登録→自動ログイン PASS
+- 今回さらに、空の otenki_data.json を起点に JsonStore へ日本語/全角/絵文字キーのユーザーを書き込み、再起動相当の再読込後に同じキーで find_account できることを確認。
+
+現在地・危険マップ
+- navigator.geolocation: 0
+- getCurrentPosition: 0
+- watchPosition: 0
+- Leaflet locate(): 0
+- GPSモード value="gps": 0
+- /api/safety: 0
+- 旧緊急モード実行関数: 0
+- 場所は area / map / none の考え方で、地図タップ座標は本人が地図上で選んだ地点のみ。
+
+クイズ
+- 154問
+- 全問4択
+- scenario / knowledge のみ
+- 正解文と該当選択肢の一致を全154問確認
+- 正解位置: 1=39, 2=38, 3=39, 4=38
+
+コード整合性
+- node --check main.js: PASS
+- node --check sw.js: PASS
+- node --check api-config.js: PASS
+- Python py_compile main.py/app_core.py/test_core.py/test_app.py: PASS
+- app_core 単体テスト: 14/14 PASS
+- HTML id重複: 0
+- HTMLインラインイベントから参照されるJS関数の欠落: 0
+- Service Worker / HTML / main.py の版: 20260927-completeset1 で一致
+
+直前版からの差分
+- main.js / app_core.py / app.css / api-config.js / quiz.json / tests / manifest / requirements / Procfile は FINAL_AUTH_OK 版とバイト一致。
+- index.html: キャッシュバージョン文字列のみ変更。
+- main.py: APP_VERSIONのみ変更。
+- sw.js: CACHE/アセット版とコメントのみ変更。
+- 新規: 空の otenki_data.json、README、RESET_NOTICE、COMPLETE_SET_AUDIT。
+
+環境上の未実行
+- この作業環境には Flask がインストールされていないため test_app.py の実Flask統合テストは実行していない。
+- ただし main.py は構文検査済みで、認証本体は直前のブラウザE2E確認済み版からロジック変更なし。

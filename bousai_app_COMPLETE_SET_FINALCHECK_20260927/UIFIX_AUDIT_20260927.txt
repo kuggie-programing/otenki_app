@@ -1,0 +1,44 @@
+まいにち防災 UIFIX1 監査メモ 2026-09-27
+
+今回の修正目的
+1. 新規登録・ログイン画面に地図が重なったり表示されたりしないこと。
+2. 新規登録ボタンをスマホで確実に押しやすくすること。
+3. 既存の認証・防災マップ・保存データ構造を壊さないこと。
+
+実装
+- Leaflet のCSS/JSを index.html から常時読込しない構成へ変更。
+- Leaflet はログイン済みで「わたしのまち」を開いた時だけ ensureLeafletLoaded() で遅延読込。
+- body.auth-locked と body.map-screen-active を画面遷移時に制御。
+- ログイン画面では hazard 画面・地図コンテナ・Leaflet controls を強制非表示。
+- ログイン画面へ戻る時に destroyHazardMaps() で地図インスタンスを破棄。
+- 新規登録ボタンを全幅・60px以上（スマホ62px以上）へ拡大。
+- 「はじめての方 / 新規登録する」「登録済みの方 / ログイン」と役割を明確化。
+- スマホでは認証フォームのラベルと入力欄を縦配置。
+
+確認
+- node --check main.js: PASS
+- node --check sw.js: PASS
+- node --check api-config.js: PASS
+- Python py_compile main.py/app_core.py/test_core.py/test_app.py: PASS
+- app_core 単体テスト: 14/14 PASS
+- quiz.json: 154問
+- HTML id重複: 0
+- navigator.geolocation / getCurrentPosition / watchPosition / Leaflet locate(): 0
+- 初期ログイン画面: hazard画面非表示、地図非表示、LeafletリソースDOM 0
+- 390x844: 新規登録ボタン 321px × 62px、中央タップ判定で loginRegisterBtn を取得
+- 新規登録モックE2E: 登録→ダッシュボード表示 PASS
+- ダッシュボード表示中: LeafletリソースDOM 0
+- 「わたしのまち」を開いた時だけ Leaflet CSS/JS の遅延読込が開始されることをモックで確認
+- その後ログイン画面へ戻すと地図非表示・map-screen-active解除・auth-locked有効を確認
+- pageerror: 0 / console error: 0（インラインChromiumモック試験）
+- 320 / 375 / 390 / 768px: 横はみ出しなし
+
+保存データ
+- otenki_data.json は空の初期データのまま。
+- 保存スキーマの変更なし。
+- 現在地取得機能は追加していない。
+
+環境上の制約
+- 管理環境のChromiumは localhost への直接アクセスが制限されるため、実HTTPサーバーを使ったE2Eは不可。
+- 代わりにHTML/CSS/JSをChromiumへインライン投入し、APIとLeafletをモックして画面遷移とクリック判定を実施。
+- Flask本体がこの環境にないため test_app.py の実Flask統合テストは未実行。

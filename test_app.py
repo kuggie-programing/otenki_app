@@ -34,12 +34,34 @@ class APITests(unittest.TestCase):
             self.assertEqual(r.status_code,200)
             self.assertEqual(r.get_json()["user"]["id"],u["id"])
             self.assertEqual(self.req("/api/account/me",key="ABC_key_123").status_code,200)
+    def test_registration_response_key_is_immediately_reusable(self):
+        r=self.req("/api/account/register","POST",{"security_key":"  Reuse-Key-123  ","name":"再ログイン"})
+        self.assertEqual(r.status_code,200,r.get_json())
+        payload=r.get_json()
+        self.assertTrue(payload.get("login_ready"))
+        self.assertEqual(payload.get("security_key"),"Reuse-Key-123")
+        uid=payload["user"]["id"]
+        for key in [payload["security_key"],"  Reuse-Key-123  "]:
+            login=self.req("/api/account/login","POST",{"security_key":key})
+            self.assertEqual(login.status_code,200,login.get_json())
+            self.assertEqual(login.get_json()["user"]["id"],uid)
+            self.assertEqual(self.req("/api/account/me",key=payload["security_key"]).status_code,200)
+    def test_registration_survives_store_reload(self):
+        r=self.req("/api/account/register","POST",{"security_key":"reload-key","name":"再起動確認"})
+        self.assertEqual(r.status_code,200,r.get_json())
+        uid=r.get_json()["user"]["id"]
+        # 同じ保存先を新しい JsonStore から読み直しても認証できることを確認。
+        fresh=self.mod.JsonStore(self.mod.DATA_FILE,self.mod.DEFAULT_DATA,self.mod.DATA_LOCK)
+        user=self.mod.find_account(fresh.read(),"reload-key")
+        self.assertIsNotNone(user)
+        self.assertEqual(user["id"],uid)
+
     def test_unicode_login_and_authenticated_api(self):
         key="あしたのキー１２３🔑"
         self.register(key)
         self.assertEqual(self.req("/api/account/login","POST",{"security_key":key}).status_code,200)
         self.assertEqual(self.req("/api/account/me",key=key).status_code,200)
-        self.assertEqual(self.req("/api/safety","POST",{"status":"safe"},key).status_code,200)
+        self.assertEqual(self.req("/api/hazards",key=key).status_code,200)
     def test_wrong_key_does_not_authenticate(self):
         self.register()
         r=self.req("/api/account/login","POST",{"security_key":"wrong"})
@@ -86,17 +108,13 @@ class APITests(unittest.TestCase):
         self.assertEqual(r.status_code,200)
         self.assertEqual(r.headers.get("Cache-Control"),"no-store")
         self.assertEqual(r.get_json()["app"],"otenki")
-    def test_friend_safety_hazards_privacy_and_disconnect(self):
+    def test_family_map_privacy_and_disconnect(self):
         a=self.register("alpha_key","A");b=self.register("beta_key","B");c=self.register("charlie_key","C")
         search=self.req("/api/users/search?q=B",key="alpha_key").get_json()
         self.assertEqual(search["users"][0]["id"],b["id"])
         r=self.req("/api/friends/request","POST",{"user_id":b["id"]},"alpha_key")
         reqid=r.get_json()["request"]["id"]
         self.assertEqual(self.req(f"/api/friends/requests/{reqid}/accept","POST",{},"beta_key").status_code,200)
-        for state in ["safe","messy","sos"]:
-            self.assertEqual(self.req("/api/safety","POST",{"status":state},"alpha_key").status_code,200)
-        self.assertEqual(len(self.req("/api/safety",key="beta_key").get_json()["statuses"]),3)
-        self.assertEqual(self.req("/api/safety",key="charlie_key").get_json()["statuses"],[])
         for kind in ["danger","help"]:
             body={"kind":kind,"text":"試験場所","place_name":"試験","latitude":32.4,"longitude":130.1}
             self.assertEqual(self.req("/api/hazards","POST",body,"alpha_key").status_code,200)

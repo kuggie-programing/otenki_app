@@ -1533,7 +1533,7 @@
 
 /* =====================================================
    公開版追加ユーティリティ
-   緊急モード / 新ホームで使うクラスをローカルCSSにも保持
+   新ホームで使うクラスをローカルCSSにも保持
    （Tailwind CDNが読めないオフライン時の見た目崩れを防ぐ）
 ===================================================== */
 .-right-10{right:-2.5rem}.\-top-10{top:-2.5rem}.right-6{right:1.5rem}.top-5{top:1.25rem}
@@ -1898,3 +1898,17 @@
 .hover\:bg-white\/30:hover{background-color:rgba(255,255,255,0.3)}
 /* Consistent vertical spacing without the external Tailwind runtime. */
 .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem; }
+
+
+/* UIFIX1: auth/map isolation and touch targets */
+#screen-login{position:relative;z-index:1200;isolation:isolate;overflow:hidden}
+.login-card-compact{position:relative;z-index:1}
+.auth-actions{display:grid;grid-template-columns:1fr;gap:.8rem}
+.auth-actions button{width:100%;min-height:60px;padding:.72rem 1rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.12rem;border:0;box-shadow:0 5px 14px rgba(15,23,42,.08);touch-action:manipulation}
+.auth-register-button{font-size:1.03rem}.auth-login-button{font-size:.98rem}.auth-button-small{display:block;font-size:.68rem;line-height:1.1;opacity:.68;font-weight:800}
+body.auth-locked #screen-hazard,body.auth-locked #hazardPostModal,body.auth-locked #hazardOverviewMap,body.auth-locked #hazardMapPicker,body:not(.map-screen-active) .leaflet-control-container{display:none!important}
+@media(max-width:520px){#screen-login{align-items:flex-start;padding-top:1.1rem}.login-card-compact{padding:1.5rem 1.15rem 1.6rem;border-radius:1.8rem}.auth-field-row{display:block!important}.auth-field-row .login-label-compact{display:block;width:auto;margin-bottom:.42rem}.auth-field-row .auth-key-row{width:100%}.auth-actions button{min-height:62px}}
+
+/* MODALFIX1: map registration modal must stay above Leaflet and always scroll. */
+#hazardPostModal{z-index:5000!important;align-items:flex-start!important;justify-content:center!important;overflow-y:auto!important;overscroll-behavior:contain;padding-top:max(1rem,env(safe-area-inset-top));padding-bottom:max(1rem,env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+#hazardPostModal.hidden{display:none!important}.hazard-modal-card{width:100%;max-width:36rem;margin:0 auto;flex:0 0 auto;overflow:visible}.hazard-modal-actions{position:sticky;bottom:0;z-index:20;background:rgba(255,255,255,.97);padding-top:.75rem;padding-bottom:max(.35rem,env(safe-area-inset-bottom));border-top:1px solid rgba(226,232,240,.8)}body.hazard-modal-open #hazardOverviewMap{visibility:hidden!important}#hazardMapSelectWrap[hidden],#hazardMapSelectWrap.hidden{display:none!important}@media(max-width:520px){#hazardPostModal{padding-left:.65rem!important;padding-right:.65rem!important}.hazard-modal-card{padding:1.05rem!important;border-radius:1.35rem!important}.hazard-modal-actions button{min-height:52px}}

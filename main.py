@@ -22,7 +22,7 @@ from pathlib import Path
 from app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path
 
 BASE_DIR = Path(__file__).resolve().parent
-APP_VERSION = "2026.09.11-auth5"
+APP_VERSION = "20260927-modalfix1"
 try:
     from dotenv import load_dotenv
     load_dotenv(BASE_DIR / ".env", override=False)
@@ -196,7 +196,6 @@ DEFAULT_DATA = {
     "users": {},
     "friend_requests": {},
     "friendships": {},
-    "safety_statuses": {},
     "hazard_posts": {},
     "push_subscriptions": {},
     "earthquake_notifications": [],
@@ -433,7 +432,7 @@ def get_friend_ids(
 
 
 # =========================================================
-# 家族・友達リクエスト
+# 家族リクエスト
 # =========================================================
 
 def request_is_blocked(
@@ -573,8 +572,13 @@ def register_account():
                 "created_at": now_utc_iso()}
         data["users"][user_id] = user
         save_data(data)
+        # 書き込み直後に同じキーで読み直せることを確認してから成功を返す。
+        # ここで失敗した場合も既存JSONを空データで置き換えない。
+        verified = find_account(load_data(), key)
+        if not verified or verified.get("id") != user_id:
+            raise DataStoreError("アカウント登録後の保存確認に失敗しました。保存先とバックアップを確認してください。")
     return jsonify({"ok": True, "user": {"id": user_id, "name": user["name"]},
-                    "security_key": key})
+                    "security_key": key, "login_ready": True})
 
 
 # =========================================================
@@ -657,7 +661,7 @@ def account_me(
 
 
 # =========================================================
-# 家族・友達リクエスト公開情報
+# 家族リクエスト公開情報
 # =========================================================
 
 def public_request(
@@ -811,7 +815,7 @@ def search_users(
 
 
 # =========================================================
-# 家族・友達リクエスト送信
+# 家族リクエスト送信
 # =========================================================
 
 @app.post(
@@ -917,7 +921,7 @@ def send_friend_request(
 
         return jsonify({
             "error":
-                "すでに家族・友達として接続されています。"
+                "すでに家族として接続されています。"
         }), 409
 
     existing = None
@@ -1020,8 +1024,8 @@ def send_friend_request(
     notify_user(
         data,
         target_id,
-        "家族・友達リクエスト",
-        f'{user["name"]}さんから家族・友達リクエストが届きました。'
+        "家族リクエスト",
+        f'{user["name"]}さんから家族リクエストが届きました。'
     )
 
     return jsonify({
@@ -1217,7 +1221,7 @@ def accept_friend_request(
         notify_user(
             data,
             from_user_id,
-            "家族・友達リクエスト承認",
+            "家族リクエスト承認",
             f'{user["name"]}さんがリクエストを承認しました。'
         )
 
@@ -1226,7 +1230,7 @@ def accept_friend_request(
             True,
 
         "message":
-            "家族・友達として接続しました。",
+            "家族として接続しました。",
 
         "friend":
             public_user({
@@ -1304,7 +1308,7 @@ def reject_friend_request(
     notify_user(
         data,
         sender_id,
-        "家族・友達リクエスト",
+        "家族リクエスト",
         f'{user["name"]}さんがリクエストを拒否しました。'
     )
 
@@ -1394,7 +1398,7 @@ def cancel_friend_request(
     notify_user(
         data,
         target_id,
-        "家族・友達リクエスト取消",
+        "家族リクエスト取消",
         f'{user["name"]}さんがリクエストをキャンセルしました。7日間、この相手からの新しいリクエストは無効です。'
     )
 
@@ -1504,172 +1508,13 @@ def remove_friend(
         notify_user(
             data,
             friend_id,
-            "家族・友達接続解除",
-            f'{user["name"]}さんとの家族・友達接続が解除されました。'
+            "家族接続解除",
+            f'{user["name"]}さんとの家族接続が解除されました。'
         )
 
     return jsonify({
         "ok":
             True
-    })
-
-
-# =========================================================
-# 安否確認
-# =========================================================
-
-VALID_SAFETY_STATUSES = {
-    "safe",
-    "messy",
-    "sos"
-}
-
-
-@app.post(
-    "/api/safety"
-)
-@require_user
-def send_safety(
-    user
-):
-
-    body = request.get_json(
-        silent=True
-    ) or {}
-
-    status = str(
-        body.get(
-            "status",
-            ""
-        )
-    ).strip()
-
-    if status not in VALID_SAFETY_STATUSES:
-
-        return jsonify({
-            "error":
-                "不正な安否状態です。"
-        }), 400
-
-    data = load_data()
-
-    record_id = uuid.uuid4().hex
-
-    record = {
-        "id":
-            record_id,
-
-        "user_id":
-            user["id"],
-
-        "name":
-            user["name"],
-
-        "status":
-            status,
-
-        "created_at":
-            now_utc_iso()
-    }
-
-    data[
-        "safety_statuses"
-    ][record_id] = record
-
-    save_data(
-        data
-    )
-
-    label = {
-        "safe":
-            "元気です",
-
-        "messy":
-            "被害あり",
-
-        "sos":
-            "緊急SOS"
-    }[
-        status
-    ]
-
-    for friend_id in get_friend_ids(
-        data,
-        user["id"]
-    ):
-
-        notify_user(
-            data,
-            friend_id,
-            "安否確認",
-            f'{user["name"]}さんは「{label}」です！'
-        )
-
-    return jsonify({
-        "ok":
-            True,
-
-        "status":
-            record
-    })
-
-
-# =========================================================
-# 安否確認取得
-# =========================================================
-
-@app.get(
-    "/api/safety"
-)
-@require_user
-def get_safety(
-    user
-):
-
-    data = load_data()
-
-    friend_ids = set(
-        get_friend_ids(
-            data,
-            user["id"]
-        )
-    )
-
-    friend_ids.add(
-        user["id"]
-    )
-
-    statuses = []
-
-    for record in data[
-        "safety_statuses"
-    ].values():
-
-        if record.get(
-            "user_id"
-        ) not in friend_ids:
-
-            continue
-
-        statuses.append(
-            dict(record)
-        )
-
-    statuses.sort(
-        key=lambda x:
-            x.get(
-                "created_at",
-                ""
-            ),
-        reverse=True
-    )
-
-    return jsonify({
-        "ok":
-            True,
-
-        "statuses":
-            statuses
     })
 
 
@@ -1795,9 +1640,6 @@ def create_hazard(
         "longitude"
     )
 
-    accuracy = body.get(
-        "accuracy"
-    )
 
     location_label = str(
         body.get(
@@ -1827,11 +1669,6 @@ def create_hazard(
                 longitude
             )
 
-        if accuracy is not None:
-
-            accuracy = float(
-                accuracy
-            )
 
     except Exception:
 
@@ -1912,8 +1749,6 @@ def create_hazard(
         "longitude":
             longitude,
 
-        "accuracy":
-            accuracy,
 
         "location_label":
             location_label,

@@ -1,0 +1,16 @@
+[
+  "test_core.py::CoreTests::test_backup_before_change",
+  "test_core.py::CoreTests::test_corrupt_file_is_never_reset",
+  "test_core.py::CoreTests::test_data_path_not_working_directory",
+  "test_core.py::CoreTests::test_encoded_header_roundtrip",
+  "test_core.py::CoreTests::test_exact_unicode_keys_and_legacy_hash",
+  "test_core.py::CoreTests::test_existing_data_survives_initialization",
+  "test_core.py::CoreTests::test_input_validation",
+  "test_core.py::CoreTests::test_invalid_headers_rejected",
+  "test_core.py::CoreTests::test_key_is_case_sensitive",
+  "test_core.py::CoreTests::test_legacy_header",
+  "test_core.py::CoreTests::test_nonfinite_data_not_written",
+  "test_core.py::CoreTests::test_parallel_transactions",
+  "test_core.py::CoreTests::test_restart_reads_same_data",
+  "test_core.py::CoreTests::test_wrong_schema_is_never_reset"
+]

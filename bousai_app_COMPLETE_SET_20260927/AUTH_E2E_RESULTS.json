@@ -1,0 +1,37 @@
+[
+  {
+    "case": "ascii-trim",
+    "register": true,
+    "immediate_login": true,
+    "account_me": true,
+    "logout_then_relogin": true,
+    "page_errors": 0
+  },
+  {
+    "case": "unicode-key",
+    "register": true,
+    "immediate_login": true,
+    "account_me": true,
+    "logout_then_relogin": true,
+    "page_errors": 0
+  },
+  {
+    "case": "post-login-auxiliary-failure",
+    "register": true,
+    "dashboard_opened": true,
+    "logout_then_relogin": true,
+    "page_errors": 0
+  },
+  {
+    "case": "verification-failure",
+    "dashboard_opened": false,
+    "key_retained": true,
+    "page_errors": 0
+  },
+  {
+    "case": "duplicate-register-existing-key",
+    "auto_login": true,
+    "logout_then_relogin": true,
+    "page_errors": 0
+  }
+]

@@ -1,16 +1,19 @@
 {
   "id": "/",
-  "name": "天草 お天気防災アプリ",
-  "short_name": "お天気防災",
-  "description": "毎日の天気から、家族の行動ルールと地域の安全を考えるフェーズフリー防災アプリ",
+  "name": "まいにち防災 - 天草",
+  "short_name": "まいにち防災",
+  "description": "毎日の天気から自分で考え、まちに気づき、家族と知恵をためる小学生向け防災アプリ",
   "lang": "ja",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#eff6ff",
-  "theme_color": "#0284c7",
-  "categories": ["weather", "education", "utilities"],
+  "background_color": "#f7fbff",
+  "theme_color": "#45a8dd",
+  "categories": [
+    "education",
+    "utilities"
+  ],
   "icons": [
     {
       "src": "/icon-192.png",

@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>まいにち防災 - 天草</title>
+<meta content="#0284c7" name="theme-color"/>
+<meta content="yes" name="mobile-web-app-capable"/>
+<meta content="yes" name="apple-mobile-web-app-capable"/>
+<meta content="default" name="apple-mobile-web-app-status-bar-style"/>
+<meta content="毎日の天気から自分で考え、まちに気づき、家族と知恵をためる小学生向け防災アプリ" name="description"/>
+<link href="/manifest.webmanifest" rel="manifest"/>
+<link href="/icon-192.png" rel="icon"/>
+<link href="/icon-192.png" rel="apple-touch-icon"/>
+<link href="/app.css?v=20260927-uifix2" rel="stylesheet"/>
+
+<style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100%;
+        }
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: linear-gradient(180deg, #eff6ff 0%, #f8fafc 50%, #ecfeff 100%);
+            color: #0f172a;
+        }
+        .glass-header {
+            background: linear-gradient(135deg, rgba(14, 165, 233, .95), rgba(37, 99, 235, .95));
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+        .screen {
+            min-height: calc(100vh - 72px);
+        }
+        .hidden {
+            display: none !important;
+        }
+        button:disabled {
+            cursor: not-allowed;
+            opacity: .55;
+        }
+        img {
+            max-width: 100%;
+        }
+        input, button, textarea, select {
+            font: inherit;
+        }
+        button, .tap-card {
+            touch-action: manipulation;
+        }
+        .choice-selected {
+            border-color: #0284c7 !important;
+            background: #e0f2fe !important;
+            box-shadow: 0 0 0 3px rgba(14, 165, 233, .18);
+        }
+        .rule-choice-selected {
+            border-color: #7c3aed !important;
+            background: #f5f3ff !important;
+            box-shadow: 0 0 0 3px rgba(124, 58, 237, .14);
+        }
+        .safe-area-bottom {
+            padding-bottom: max(1rem, env(safe-area-inset-bottom));
+        }
+        .offline-soft-pattern {
+            background-image: radial-gradient(circle at 20% 20%, rgba(14,165,233,.08) 0, rgba(14,165,233,.08) 2px, transparent 2px);
+            background-size: 18px 18px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                scroll-behavior: auto !important;
+                transition-duration: .01ms !important;
+                animation-duration: .01ms !important;
+            }
+        }
+        .weather-card {
+            background: linear-gradient(135deg, rgba(255,255,255,.96), rgba(239,246,255,.96));
+        }
+        .safe-card {
+            background: linear-gradient(135deg, rgba(255,255,255,.97), rgba(240,253,250,.96));
+        }
+        .danger-card {
+            background: linear-gradient(135deg, rgba(255,255,255,.97), rgba(255,247,237,.96));
+        }
+        .friend-card {
+            background: linear-gradient(135deg, rgba(255,255,255,.98), rgba(245,243,255,.96));
+        }
+        .request-card {
+            background: linear-gradient(135deg, rgba(255,255,255,.98), rgba(239,246,255,.98));
+        }
+        .modal-backdrop {
+            background: rgba(15, 23, 42, .55);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            display: inline-block;
+        }
+
+    
+        /* カンプに合わせたホーム背景 */
+        #screen-dashboard {
+            background-image: radial-gradient(circle, rgba(14,165,233,.10) 1.2px, transparent 1.2px);
+            background-size: 24px 24px;
+        }
+
+        /* ホームを画面中央に配置 */
+        .dashboard-screen {
+            min-height: calc(100vh - 80px);
+            display: flex !important;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .dashboard-screen.hidden {
+            display: none !important;
+        }
+
+        .dashboard-screen .dashboard-compact {
+            width: min(760px, 100%);
+            margin: 0 auto;
+            padding: 1.5rem 1rem 2rem;
+        }
+
+        .dashboard-pill-family-people {
+            background: linear-gradient(135deg, #b8f0f2, #9ee7eb);
+            color: #164e63;
+        }
+
+        .dashboard-pill-family-people:hover {
+            background: linear-gradient(135deg, #a5e9ec, #8bdde2);
+        }
+    
+        /* シンプルなカンプ風ホーム / ログイン */
+        body { background: #dff3ff; }
+        .compact-screen { min-height: calc(100vh - 72px); }
+        #screen-login { background: #dff3ff; }
+        .login-card-compact { width: min(100%, 430px); background: rgba(255,255,255,.96); border-radius: 2.5rem; padding: 2.1rem 2rem 2.3rem; box-shadow: 0 14px 35px rgba(15,23,42,.10); }
+        .login-card-compact input { min-height: 48px; border: 0; background: #eef0ff; border-radius: 1rem; outline: none; }
+        .login-card-compact input:focus { box-shadow: 0 0 0 3px rgba(59,130,246,.18); }
+        .login-label-compact { width: 4.8rem; flex: 0 0 4.8rem; font-size: .9rem; font-weight: 800; color: #1e293b; }
+        .dashboard-compact { max-width: 760px; margin: 0 auto; padding: 1rem .9rem 2rem; }
+        .dashboard-grid-compact { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem; }
+        .dashboard-pill { min-height: 64px; border: 0; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: .7rem; padding: .7rem 1rem; font-weight: 800; font-size: 1.08rem; color: #172033; box-shadow: 0 5px 12px rgba(15,23,42,.04); transition: transform .12s ease, filter .12s ease; }
+        .dashboard-pill:hover { filter: brightness(.98); }
+        .dashboard-pill:active { transform: scale(.98); }
+        .dashboard-pill-wide { grid-column: 1 / -1; }
+        .pill-offline { background: #fff5bd; }
+        .pill-family { background: #e8c9ff; }
+        .pill-tomorrow { background: #b9f3dd; }
+        .pill-map { background: #f5b8d1; }
+        .pill-quiz { background: #ffd38a; }
+        .pill-people { background: #9cebef; }
+        .dashboard-pill .pill-icon { font-size: 1.25rem; line-height: 1; }
+        .dashboard-hidden-compat { display:none !important; }
+        @media (max-width: 430px) { .dashboard-grid-compact { gap: .8rem; } .dashboard-pill { min-height: 58px; font-size: 1rem; padding-inline: .7rem; } .dashboard-pill .pill-icon { font-size: 1.1rem; } .login-card-compact { border-radius: 2.2rem; padding-inline: 1.4rem; } }
+        /* Login UX: registration must be easy to tap, and maps must never leak into auth. */
+        #screen-login { position:relative; z-index:1200; isolation:isolate; overflow:hidden; }
+        .login-card-compact { position:relative; z-index:1; }
+        .auth-actions { display:grid; grid-template-columns:1fr; gap:.8rem; }
+        .auth-actions button { width:100%; min-height:60px; padding:.72rem 1rem; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.12rem; border:0; box-shadow:0 5px 14px rgba(15,23,42,.08); touch-action:manipulation; }
+        .auth-register-button { font-size:1.03rem; }
+        .auth-login-button { font-size:.98rem; }
+        .auth-button-small { display:block; font-size:.68rem; line-height:1.1; opacity:.68; font-weight:800; }
+        body.auth-locked #screen-hazard,
+        body.auth-locked #hazardPostModal,
+        body.auth-locked #hazardOverviewMap,
+        body.auth-locked #hazardMapPicker,
+        body:not(.map-screen-active) .leaflet-control-container { display:none !important; }
+        @media (max-width: 520px) {
+            #screen-login { align-items:flex-start; padding-top:1.1rem; }
+            .login-card-compact { padding:1.5rem 1.15rem 1.6rem; border-radius:1.8rem; }
+            .auth-field-row { display:block !important; }
+            .auth-field-row .login-label-compact { display:block; width:auto; margin-bottom:.42rem; }
+            .auth-field-row .auth-key-row { width:100%; }
+            #loginForm > p.text-\[11px\] { margin-left:0 !important; }
+            .auth-actions button { min-height:62px; }
+        }
+        @media (max-width: 520px) and (max-height: 640px) {
+            #screen-login { padding-top:.45rem; padding-bottom:.45rem; }
+            .login-card-compact { padding-top:1rem; padding-bottom:1rem; }
+            #screen-login .login-card-compact > .text-center { margin-bottom:.85rem !important; }
+            #screen-login .login-card-compact img { width:3.5rem !important; height:3.5rem !important; margin-bottom:.15rem !important; }
+            #screen-login .login-card-compact h2 { font-size:1.05rem !important; }
+            #screen-login .auth-field-row.mt-4 { margin-top:.7rem !important; }
+            #screen-login #loginForm > p.text-\[11px\] { margin-top:.35rem !important; }
+            #screen-login .auth-actions.mt-6 { margin-top:.9rem !important; }
+            #screen-login .auth-actions { gap:.55rem; }
+        }
+
+        /* 2026-09-26 concept reset: everyday-thinking home */
+        body { background: linear-gradient(180deg,#f7fbff 0%,#fffdf7 54%,#f7fbf6 100%); }
+        .glass-header { background: linear-gradient(135deg,#45a8dd,#4c8fd7); }
+        .daily-home { display:block !important; min-height:calc(100vh - 72px); background:linear-gradient(180deg,#eef8ff 0%,#fffdf8 48%,#f6fbf7 100%); }
+        .daily-home.hidden { display:none !important; }
+        .daily-home-inner { width:min(760px,100%); margin:0 auto; padding:1.1rem .9rem 2.5rem; }
+        .home-greeting-row { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:.3rem .2rem 1rem; }
+        .home-eyebrow,.home-section-kicker { color:#4f83a3; font-size:.68rem; font-weight:900; letter-spacing:.04em; }
+        .home-greeting { font-size:1.15rem; font-weight:900; color:#203242; margin-top:.18rem; }
+        .home-weather-mini { white-space:nowrap; font-size:.75rem; font-weight:900; color:#4b6477; background:#fff; border:1px solid #d8edf8; border-radius:999px; padding:.55rem .75rem; }
+        .home-hero-card,.home-flow-section { border-radius:1.8rem; box-shadow:0 12px 30px rgba(52,78,96,.08); border:1px solid rgba(255,255,255,.9); }
+        .home-hero-card { position:relative; overflow:hidden; min-height:230px; padding:1.55rem; background:linear-gradient(135deg,#72c7ef 0%,#88d6f1 48%,#c8edf6 100%); color:#fff; cursor:pointer; }
+        .home-hero-card:after { content:""; position:absolute; width:190px; height:190px; right:-45px; top:-60px; border-radius:999px; background:rgba(255,255,255,.28); }
+        .home-hero-copy { position:relative; z-index:2; max-width:75%; }
+        .home-hero-copy .home-section-kicker { color:rgba(255,255,255,.86); }
+        .home-hero-copy h3 { font-size:2rem; line-height:1.1; font-weight:950; margin-top:.35rem; }
+        .home-hero-copy>p { font-size:1rem; font-weight:900; margin-top:.8rem; }
+        .home-hero-copy .home-hero-sub { font-size:.78rem; font-weight:700; line-height:1.6; opacity:.95; }
+        .home-inline-link { display:inline-flex; margin-top:1rem; background:rgba(255,255,255,.95); color:#2779a8; border-radius:999px; padding:.65rem 1rem; font-size:.78rem; font-weight:950; }
+        .home-hero-visual { position:absolute; z-index:1; right:1.2rem; bottom:.7rem; font-size:5.4rem; filter:drop-shadow(0 8px 9px rgba(0,0,0,.08)); }
+        .home-flow-section { margin-top:1rem; padding:1.25rem; background:#fff; }
+        .home-section-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
+        .home-section-heading h3,.home-quiz-card h3 { color:#263847; font-size:1.15rem; font-weight:950; margin-top:.2rem; }
+        .home-section-icon { font-size:2rem; }
+        .home-town-card { background:linear-gradient(135deg,#ffffff,#f2fbff); }
+        .home-recent-place { margin-top:1rem; display:grid; grid-template-columns:92px 1fr; gap:.9rem; align-items:center; border-radius:1.2rem; background:#fff; border:1px solid #e4eef4; padding:.7rem; }
+        .home-map-placeholder { min-height:76px; border-radius:1rem; display:flex; align-items:center; justify-content:center; font-size:2rem; background:linear-gradient(135deg,#d9f0ff,#eaf8e7); }
+        .home-recent-place b { font-size:.88rem; color:#2f4453; }
+        .home-recent-place p { margin-top:.28rem; font-size:.72rem; line-height:1.5; color:#687a87; }
+        .home-text-action { margin-top:.8rem; color:#2c86ba; font-size:.76rem; font-weight:950; background:transparent; border:0; }
+        .home-wisdom-card { background:linear-gradient(135deg,#fff9d9,#ffefb8); cursor:pointer; }
+        .home-pig-image { width:62px; height:62px; object-fit:contain; }
+        .home-wisdom-row { display:flex; align-items:baseline; gap:.45rem; margin-top:.5rem; color:#a66a16; }.home-wisdom-row strong{font-size:1.7rem}.home-wisdom-row span{font-size:.75rem;font-weight:900}
+        .home-wisdom-note { margin-top:.55rem; border-radius:1rem; background:rgba(255,255,255,.72); padding:.7rem .8rem; font-size:.76rem; line-height:1.55; color:#6f5d37; font-weight:700; }
+        .home-family-card { background:linear-gradient(135deg,#f1fbf4,#e9f8eb); }
+        .home-family-lines { margin-top:.9rem; display:grid; gap:.55rem; }.home-family-lines p{display:grid;grid-template-columns:7rem 1fr;gap:.6rem;font-size:.76rem}.home-family-lines span{color:#66806d;font-weight:900}.home-family-lines b{color:#31483a}
+        .home-quiz-card { background:linear-gradient(135deg,#f6f1ff,#eee7ff); display:flex; justify-content:space-between; align-items:center; gap:1rem; }
+        .home-quiz-card p { font-size:.75rem; color:#746b86; margin-top:.3rem; }.home-quiz-action{flex:none;background:#fff;color:#7559b3;border:1px solid #ddd0fb;border-radius:999px;padding:.7rem .9rem;font-size:.72rem;font-weight:950}
+        .place-add,.kind-choice,.place-filter { border-radius:1rem; padding:.72rem .45rem; font-size:.7rem; font-weight:950; border:1px solid #e2e8f0; background:#fff; color:#475569; }
+        .place-add.danger,.kind-choice.danger { background:#fff1ea; border-color:#fed0b3; color:#c35422; }.place-add.safe{background:#edf9f0;border-color:#c7ebd0;color:#247a43}.place-add.child110{background:#edf6ff;border-color:#c8e2fb;color:#2a6ea5}
+        .town-map,.town-map-picker { height:330px; border-radius:1.4rem; overflow:hidden; background:linear-gradient(135deg,#e5f4ff,#eef8ea); border:1px solid #dbe8ef; }
+        .town-map-picker { height:300px; }
+        .map-emoji-marker { display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:999px;background:#fff;box-shadow:0 4px 12px rgba(0,0,0,.22);font-size:18px;border:3px solid #fff; }
+        .map-emoji-marker.danger{background:#fff0e8}.map-emoji-marker.safe{background:#e9f9ee}.map-emoji-marker.child110{background:#e9f4ff}
+        @media(max-width:520px){.home-hero-copy{max-width:80%}.home-hero-copy h3{font-size:1.7rem}.home-hero-visual{font-size:4.2rem;right:.55rem}.home-quiz-card{align-items:flex-start;flex-direction:column}.home-quiz-action{align-self:flex-end}.place-add,.kind-choice,.place-filter{font-size:.62rem;padding:.68rem .3rem}.town-map{height:285px}}
+
+
+        .home-reflection-card { background:linear-gradient(135deg,#edfdf7,#dff8ee); border-color:#b9ead8; }
+        .home-reflection-card .home-section-icon { background:#ffffffb8; }
+        .reflection-result-btn { transition:.16s ease; }
+        .reflection-result-btn.reflection-selected { border-color:#14b8a6 !important; background:#ecfdf5 !important; color:#115e59 !important; box-shadow:0 0 0 2px rgba(20,184,166,.08); }
+</style>
+<script defer src="/api-config.js?v=20260927-uifix2"></script><script defer src="/main.js?v=20260927-uifix2"></script></head>
+<body class="app-version-concept2 auth-locked">
+<header class="glass-header text-white border-b border-slate-700/20 sticky top-0 z-50 shadow-lg">
+<div class="max-w-4xl mx-auto px-5 py-4 flex justify-between items-center app-header-row">
+<div class="flex items-center space-x-3">
+<img alt="防災アプリ" class="w-10 h-10 rounded-xl object-contain bg-white/15 p-1" src="/icon-192.png"/>
+<div>
+<h1 class="font-extrabold text-lg">まいにち防災</h1>
+<p class="text-[10px] text-white/80">毎日考える・まちに気づく・知恵がたまる</p>
+</div>
+</div>
+<div class="hidden flex items-center gap-2 app-header-actions" id="headerUserArea">
+<span class="text-xs font-bold app-header-user" id="currentUserLabel"></span>
+<button class="text-[11px] bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded-xl font-bold" onclick="handleLogout()">ログアウト</button>
+</div>
+</div>
+</header>
+<!-- ログイン / アカウント作成 -->
+<section class="screen compact-screen flex items-center justify-center px-4 py-7" id="screen-login">
+<div class="login-card-compact">
+<div class="text-center mb-6">
+<img alt="防災アプリ" class="w-20 h-20 mx-auto mb-2 object-contain" src="/icon-192.png"/>
+<h2 class="text-xl font-black text-slate-800">防災アプリ</h2>
+</div>
+<form id="loginForm" novalidate>
+<div class="auth-field-row flex items-center gap-3">
+<label class="login-label-compact" for="loginName">表示名</label>
+<input autocomplete="username" class="flex-1 px-4" id="loginName" maxlength="100" name="username" type="text"/>
+</div>
+<div class="auth-field-row flex items-center gap-3 mt-4">
+<label class="login-label-compact" for="loginSecurityKey">パスワード</label>
+<div class="auth-key-row flex-1 !mt-0">
+<input aria-describedby="capsLockHint" autocapitalize="none" autocomplete="current-password" autocorrect="off" class="w-full px-4" id="loginSecurityKey" maxlength="256" name="password" spellcheck="false" type="password"/>
+<button aria-pressed="false" class="auth-key-toggle" id="showSecurityKey" onclick="toggleSecurityKeyVisibility()" type="button">表示</button>
+</div>
+</div>
+<p class="text-[11px] text-slate-500 mt-2 ml-[6rem]">新規登録で入力した同じパスワードを、次回のログインでも使います。</p>
+<p class="text-xs text-amber-800 mt-2" hidden id="capsLockHint">Caps Lockがオンです。</p>
+<div aria-live="polite" class="hidden mt-4 text-sm font-bold p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900" id="loginErrorMsg" role="status"></div>
+<div class="mt-4 flex items-center justify-between gap-3 text-[11px] text-slate-500">
+<label class="inline-flex items-center gap-2"><input id="rememberLogin" type="checkbox" checked class="w-4 h-4">この端末でログインを保存</label>
+<span class="hidden" id="loginApiTarget"></span>
+</div>
+<div class="auth-actions mt-6">
+<button class="auth-register-button rounded-2xl font-black text-slate-900 bg-[#f4f8a6]" id="loginRegisterBtn" onclick="handleAuth('register')" type="button"><span class="auth-button-small">はじめての方</span><span>新規登録する</span></button>
+<button class="auth-login-button rounded-2xl font-black text-slate-900 bg-[#ff9fa4]" id="loginLoginBtn" type="submit"><span class="auth-button-small">登録済みの方</span><span>ログイン</span></button>
+</div>
+<button class="hidden" id="cancelLoginButton" onclick="cancelLogin()" type="button">接続を取り消す</button>
+</form>
+</div>
+</section>
+<!-- ダッシュボード -->
+<section class="screen hidden dashboard-screen daily-home" id="screen-dashboard">
+<div class="daily-home-inner">
+    <div class="home-greeting-row">
+        <div>
+            <p class="home-eyebrow">きょうも、少しだけ考えてみよう</p>
+            <h2 class="home-greeting"><span id="welcomeUserName"></span>さんの まいにち防災</h2>
+        </div>
+        <div class="home-weather-mini">🌤️ <span id="dashboardTomorrowTemp">--℃ / --℃</span></div>
+    </div>
+
+    <article class="home-hero-card" onclick="openTomorrowPlan()" role="button" tabindex="0">
+        <div class="home-hero-copy">
+            <span class="home-section-kicker">あしたのこと</span>
+            <h3>あした、どうする？</h3>
+            <p id="dashboardTomorrowWeather">明日の天気を確認しています...</p>
+            <p class="home-hero-sub" id="tomorrowMascotMessage">天気を見て、何を持つ？ いつ出る？を考えてみよう。</p>
+            <span class="home-inline-link">考えてみる →</span>
+        </div>
+        <div class="home-hero-visual" aria-hidden="true">🌦️</div>
+        <span class="hidden" id="dashboardTomorrowRain"></span>
+    </article>
+
+    <section class="home-flow-section home-reflection-card hidden" id="homeReflectionCard">
+        <div class="home-section-heading">
+            <div><span class="home-section-kicker">やってみたあとが、いちばん大事</span><h3 id="homeReflectionTitle">この前のこと、ふりかえってみる？</h3></div>
+            <span class="home-section-icon">🌱</span>
+        </div>
+        <p class="text-sm font-bold text-slate-700" id="homeReflectionPreview">明日のそなえを、ほんとうの知恵にしよう。</p>
+        <p class="text-[11px] text-slate-500 mt-2" id="homeReflectionDate"></p>
+        <button class="home-text-action" type="button" onclick="openPendingReflection()">やってみて、どうだった？ →</button>
+    </section>
+
+    <section class="home-flow-section home-town-card">
+        <div class="home-section-heading">
+            <div><span class="home-section-kicker">きょうの気づき</span><h3>きょう、気になった場所あった？</h3></div>
+            <span class="home-section-icon">🗺️</span>
+        </div>
+        <div id="homeRecentPlace" class="home-recent-place">
+            <div class="home-map-placeholder">📍</div>
+            <div><b>まだ記録はありません</b><p>危ない場所も、安心できる場所も、あとから記録できます。</p></div>
+        </div>
+        <button class="home-text-action" type="button" onclick="openScreen('hazard')">まちの記録を見る →</button>
+    </section>
+
+    <section class="home-flow-section home-wisdom-card" onclick="openWisdomBank()" role="button" tabindex="0">
+        <div class="home-section-heading">
+            <div><span class="home-section-kicker">考えたことを、次の判断に</span><h3>わたしの知恵貯金</h3></div>
+            <img src="/tyokin.png" alt="知恵貯金" class="home-pig-image">
+        </div>
+        <div class="home-wisdom-row"><strong><span id="wisdomBankCount">0</span>こ</strong><span>たまったよ</span></div>
+        <p class="home-wisdom-note" id="homeWisdomPreview">前に考えたことを、次の「どうする？」のヒントにしよう。</p>
+        <span class="home-inline-link">知恵を見てみる →</span>
+    </section>
+
+    <section class="home-flow-section home-family-card">
+        <div class="home-section-heading"><div><span class="home-section-kicker">いざという時に迷わないために</span><h3>家族で決めたこと</h3></div><span class="home-section-icon">🏠</span></div>
+        <div class="home-family-lines">
+            <p><span>集合場所</span><b id="homeMeetingPlace">まだ決めていません</b></p>
+            <p><span>連絡できない時</span><b id="homeNoContactPlan">まだ決めていません</b></p>
+        </div>
+        <button class="home-text-action" type="button" onclick="openScreen('offline-kit')">見直す →</button>
+    </section>
+
+    <section class="home-flow-section home-quiz-card">
+        <div><span class="home-section-kicker">ちょっと考えてみる？</span><h3>クイズに挑戦しよう！</h3><p>ランダムな1問に挑戦！</p></div>
+        <button class="home-quiz-action" type="button" onclick="openRandomQuizScreen()">1問やってみる →</button>
+    </section>
+
+    <div class="dashboard-hidden-compat" aria-hidden="true">
+        <span id="networkStatusText"></span><span id="pushPermissionStatus"></span><span id="globalConnectionStatus"></span>
+        <button id="enablePushButton" type="button"></button><button id="disablePushButton" type="button"></button><button id="installAppButton" type="button"></button>
+        <button id="openSavedOfflineBtn" type="button"></button><span id="requestCountBadge"></span>
+    </div>
+</div>
+</section>
+<!-- 明日のそなえ -->
+<section class="screen hidden px-4 sm:px-5 py-6" id="screen-tomorrow-plan">
+<div class="max-w-3xl mx-auto">
+<button class="mb-4 text-xs font-bold text-sky-700" onclick="backToHome()">← 戻る</button>
+<div class="bg-white/95 rounded-3xl border border-sky-100 shadow-xl overflow-hidden">
+<div class="bg-gradient-to-r from-sky-500 to-cyan-500 text-white p-5 sm:p-7">
+<p class="text-xs font-black text-white/80">明日の自分を先に考える</p><h2 class="text-3xl font-black mt-1">あした、どうする？</h2>
+<p class="text-sm text-white/90 mt-2">正解を当てる画面ではありません。自分で考えて、分からなければ家族と相談しよう。</p>
+<div class="mt-5 grid grid-cols-5 gap-2"><div class="h-2 rounded-full bg-white" data-tomorrow-step-dot="1"></div><div class="h-2 rounded-full bg-white/30" data-tomorrow-step-dot="2"></div><div class="h-2 rounded-full bg-white/30" data-tomorrow-step-dot="3"></div><div class="h-2 rounded-full bg-white/30" data-tomorrow-step-dot="4"></div><div class="h-2 rounded-full bg-white/30" data-tomorrow-step-dot="5"></div></div>
+</div>
+<div class="p-5 sm:p-7">
+<div data-tomorrow-step="1"><p class="text-xs text-sky-600 font-black">STEP 1 / 5</p><h3 class="text-xl font-black mt-1">明日の天気を確認</h3><div class="mt-4 bg-sky-50 border border-sky-200 rounded-3xl p-5"><p class="text-2xl font-black" id="tomorrowPlanWeather">確認中...</p><div class="flex flex-wrap gap-3 mt-2 text-sm font-bold text-slate-600"><span id="tomorrowPlanTemp">--℃ / --℃</span><span id="tomorrowPlanRain">降水確率 --%</span><span id="tomorrowPlanWind">風 --m/s</span></div><p class="text-xs text-sky-800 mt-4" id="tomorrowPlanWeatherAdvice">天気を見て、明日の行動を考えよう。</p></div><button class="mt-5 w-full bg-sky-600 text-white rounded-2xl py-3 font-black" onclick="goTomorrowPlanStep(2)">次へ：何を持つ？ →</button></div>
+<div class="hidden" data-tomorrow-step="2"><p class="text-xs text-sky-600 font-black">STEP 2 / 5</p><h3 class="text-xl font-black mt-1">何を持っていく？</h3><p class="text-xs text-slate-500 mt-2">必要だと思うものをいくつでも選んでね。</p><div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-5" id="tomorrowPlanItemChoices"></div><div class="grid grid-cols-2 gap-3 mt-5"><button class="bg-slate-100 rounded-2xl py-3 font-bold" onclick="goTomorrowPlanStep(1)">← 戻る</button><button class="bg-sky-600 text-white rounded-2xl py-3 font-black" onclick="goTomorrowPlanStep(3)">次へ →</button></div></div>
+<div class="hidden" data-tomorrow-step="3"><p class="text-xs text-sky-600 font-black">STEP 3 / 5</p><h3 class="text-xl font-black mt-1">何時ごろ出る？</h3><p class="text-xs text-slate-500 mt-2">学校や家族の決まりを優先して考えよう。</p><div class="grid gap-3 mt-5" id="tomorrowPlanTimeChoices"></div><input class="mt-4 w-full border border-slate-200 rounded-2xl px-4 py-3 text-sm" id="tomorrowPlanTimeNote" maxlength="80" placeholder="例：7時35分に家を出る"/><div class="grid grid-cols-2 gap-3 mt-5"><button class="bg-slate-100 rounded-2xl py-3 font-bold" onclick="goTomorrowPlanStep(2)">← 戻る</button><button class="bg-sky-600 text-white rounded-2xl py-3 font-black" onclick="goTomorrowPlanStep(4)">次へ →</button></div></div>
+<div class="hidden" data-tomorrow-step="4"><p class="text-xs text-sky-600 font-black">STEP 4 / 5</p><h3 class="text-xl font-black mt-1">何に気をつける？</h3><p class="text-xs text-slate-500 mt-2">危険がある時は、自分だけで通学路を変えず家族や学校と相談しよう。</p><div class="grid gap-3 mt-5" id="tomorrowPlanCautionChoices"></div><textarea class="mt-4 w-full border border-slate-200 rounded-2xl px-4 py-3 text-sm" id="tomorrowPlanCautionNote" maxlength="200" placeholder="ほかに気をつけたいこと" rows="2"></textarea><div class="grid grid-cols-2 gap-3 mt-5"><button class="bg-slate-100 rounded-2xl py-3 font-bold" onclick="goTomorrowPlanStep(3)">← 戻る</button><button class="bg-sky-600 text-white rounded-2xl py-3 font-black" onclick="goTomorrowPlanStep(5)">次へ →</button></div></div>
+<div class="hidden" data-tomorrow-step="5"><p class="text-xs text-sky-600 font-black">STEP 5 / 5</p><h3 class="text-xl font-black mt-1">家族と相談する？</h3><p class="text-xs text-slate-500 mt-2">分からないことを無理に決めなくて大丈夫。</p><div class="grid gap-3 mt-5" id="tomorrowPlanConsultChoices"></div><div class="hidden mt-4 bg-violet-50 border border-violet-200 rounded-2xl p-4" id="tomorrowPlanConsultBox"><label class="text-xs font-black text-violet-900">家族と相談して決めたこと</label><textarea class="mt-2 w-full border border-violet-200 rounded-xl px-3 py-2 text-sm bg-white" id="tomorrowPlanFamilyDecision" maxlength="240" placeholder="例：雨が強そうなので5分早く出る" rows="3"></textarea></div><div class="mt-5 bg-slate-50 border border-slate-200 rounded-3xl p-5" id="tomorrowPlanSummary"></div><div class="hidden mt-3 rounded-2xl p-3 text-xs font-bold" id="tomorrowPlanSaveMessage"></div><div class="grid grid-cols-2 gap-3 mt-5"><button class="bg-slate-100 rounded-2xl py-3 font-bold" onclick="goTomorrowPlanStep(4)">← 戻る</button><button class="bg-amber-500 text-white rounded-2xl py-3 font-black" onclick="saveTomorrowPlan()">明日のそなえを保存</button></div></div>
+</div>
+</div>
+<button class="mt-5 w-full bg-slate-100 border border-slate-200 text-slate-700 rounded-2xl py-3 font-black" onclick="backToHome()">← 戻る</button>
+<p aria-live="polite" class="text-xs text-slate-500 mt-3" id="tomorrowDraftStatus">入力すると下書きをこの端末に保存します。</p><details class="mt-3 text-xs text-slate-500"><summary>旧版の下書きを読み込む</summary><button class="mt-2 border border-slate-200 rounded-xl px-3 py-2" onclick="loadLegacyTomorrowDraft()" type="button">以前の端末共通の下書きから読み込む</button></details></div>
+</section>
+<!-- ふりかえり -->
+<section class="screen hidden px-4 sm:px-5 py-6" id="screen-reflection">
+<div class="max-w-3xl mx-auto">
+    <button class="mb-4 text-xs font-bold text-teal-700" onclick="backToHome()">← 戻る</button>
+    <div class="bg-white/95 rounded-3xl border border-teal-100 shadow-xl p-5 sm:p-7">
+        <div class="flex items-start justify-between gap-4">
+            <div><p class="text-xs font-black text-teal-600">やってみた → 気づいた → 次に生かす</p><h2 class="text-3xl font-black mt-1">やってみて、どうだった？</h2></div>
+            <div class="text-4xl" aria-hidden="true">🌱</div>
+        </div>
+        <p class="text-sm text-slate-500 mt-4">正解・失敗を決める画面ではありません。実際にやって分かったことを、次に考えるための知恵にしよう。</p>
+        <div class="mt-5 rounded-3xl border border-sky-100 bg-sky-50 p-5" id="reflectionPlanSummary"></div>
+
+        <div class="mt-6">
+            <p class="text-sm font-black text-slate-800">① 思っていたのと比べて、どうだった？</p>
+            <div class="grid sm:grid-cols-3 gap-3 mt-3" id="reflectionResultChoices">
+                <button type="button" class="reflection-result-btn rounded-2xl border border-slate-200 bg-white p-4 text-left font-black" data-reflection-result="as_planned" onclick="chooseReflectionResult('as_planned')">🙂 だいたい思った通り</button>
+                <button type="button" class="reflection-result-btn rounded-2xl border border-slate-200 bg-white p-4 text-left font-black" data-reflection-result="different" onclick="chooseReflectionResult('different')">🤔 少し違った</button>
+                <button type="button" class="reflection-result-btn rounded-2xl border border-slate-200 bg-white p-4 text-left font-black" data-reflection-result="surprised" onclick="chooseReflectionResult('surprised')">💡 思っていなかった発見があった</button>
+            </div>
+        </div>
+
+        <label class="block mt-6 text-sm font-black text-slate-800" for="reflectionLearned">② やってみて、何が分かった？</label>
+        <textarea class="mt-2 w-full border border-slate-200 rounded-2xl px-4 py-3 text-sm" id="reflectionLearned" maxlength="300" rows="4" placeholder="例：風が強い日は、傘よりレインコートの方が歩きやすかった"></textarea>
+
+        <label class="block mt-5 text-sm font-black text-slate-800" for="reflectionNext">③ 次に似た日がきたら、どうしたい？</label>
+        <textarea class="mt-2 w-full border border-slate-200 rounded-2xl px-4 py-3 text-sm" id="reflectionNext" maxlength="300" rows="3" placeholder="例：次は替えの靴下も入れておきたい"></textarea>
+
+        <div class="hidden mt-4 rounded-2xl p-3 text-sm border" id="reflectionSaveMessage" aria-live="polite"></div>
+        <button class="mt-6 w-full bg-amber-500 text-white rounded-2xl py-3.5 font-black shadow-sm" type="button" onclick="saveReflection()">🐷 これを知恵にする</button>
+    </div>
+</div>
+</section>
+
+<!-- 知恵貯金 -->
+<section class="screen hidden px-4 sm:px-5 py-6" id="screen-wisdom-bank"><div class="max-w-3xl mx-auto"><button class="mb-4 text-xs font-bold text-amber-700" onclick="backToHome()">← 戻る</button><div class="bg-white/95 rounded-3xl border border-amber-100 shadow-xl p-5 sm:p-7"><div class="flex flex-col sm:flex-row sm:items-center gap-4 justify-between"><div class="flex items-center gap-4"><img alt="知恵貯金" class="w-20 h-20 object-contain" src="/tyokin.png"/><div><p class="text-xs font-black text-amber-600">考えたことを、次の判断に</p><h2 class="text-3xl font-black">わたしの知恵貯金</h2></div></div><div class="bg-amber-50 border border-amber-200 rounded-2xl px-5 py-3 text-center"><p class="text-[10px] text-amber-700 font-black">たまった知恵</p><p class="text-3xl font-black text-amber-800" id="wisdomBankTotal">0</p></div></div><p class="text-sm text-slate-500 mt-4">明日のそなえは「知恵のタネ」。実際にやって振り返ると、次に使える知恵になります。状況が違えば、また考え直そう。</p><div class="mt-5 flex flex-wrap gap-2" id="wisdomBankFilters"></div><div class="space-y-4 mt-5" id="wisdomBankList"></div></div><button class="mt-5 w-full bg-slate-100 border border-slate-200 text-slate-700 rounded-2xl py-3 font-black" onclick="backToHome()">← 戻る</button></div></section>
+<!-- 天気 -->
+<section class="screen hidden px-5 py-7" id="screen-weather">
+<div class="max-w-4xl mx-auto">
+<button class="mb-4 text-xs font-bold text-sky-600" onclick="backToHome()">← 戻る</button>
+<div class="weather-card rounded-3xl border border-white shadow-lg p-6">
+<div class="flex justify-between items-start gap-4">
+<div>
+<p class="text-xs text-slate-500 font-bold">天草市</p>
+<h2 class="text-2xl font-black text-slate-800">最新の気象情報</h2>
+</div>
+<span class="text-4xl">🌤️</span>
+</div>
+<div class="mt-5 text-sm font-bold text-slate-700" id="liveWeatherDesc">JST基準で気象データを取得中...</div>
+<div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+<div class="bg-white/80 rounded-2xl p-4">
+<p class="text-[10px] text-slate-400">気温</p>
+<p class="text-xl font-black" id="weatherTemperature">--</p>
+</div>
+<div class="bg-white/80 rounded-2xl p-4">
+<p class="text-[10px] text-slate-400">体感温度</p>
+<p class="text-xl font-black" id="weatherFeelsLike">--</p>
+</div>
+<div class="bg-white/80 rounded-2xl p-4">
+<p class="text-[10px] text-slate-400">湿度</p>
+<p class="text-xl font-black" id="weatherHumidity">--</p>
+</div>
+<div class="bg-white/80 rounded-2xl p-4">
+<p class="text-[10px] text-slate-400">風速</p>
+<p class="text-xl font-black" id="weatherWind">--</p>
+</div>
+</div>
+<div class="mt-5">
+<h3 class="font-black text-slate-800" id="jstReportTitle">🌤️ 天草市 JST気象情報</h3>
+<div class="mt-3 bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-xs text-emerald-900" id="lifestyleRecommendation">天気情報を取得しています...</div>
+</div>
+<button class="mt-5 w-full bg-sky-500 hover:bg-sky-600 text-white rounded-2xl py-3 font-black" onclick="fetchRealWeatherWithJST()">🔄 天気を更新</button>
+</div>
+<div class="mt-5 bg-white/95 rounded-3xl border border-white shadow-lg p-6">
+<div class="flex justify-between items-start gap-3">
+<div>
+<p class="text-xs text-sky-500 font-black">自分で考えてみよう</p>
+<h2 class="text-xl font-black text-slate-800 mt-1">🎒 天気から、何を準備する？</h2>
+</div>
+<span class="text-[10px] bg-cyan-50 border border-cyan-200 text-cyan-700 rounded-full px-3 py-1 font-bold">端末に保存</span>
+</div>
+<p class="mt-4 text-sm font-black text-slate-800" id="preparationSituation">天気から場面を考えています...</p>
+<p class="mt-1 text-[10px] text-slate-400" id="preparationSourceNote">最新の天気が取れない時は、下の場面を自分で選べます。</p>
+<div class="mt-4 flex gap-2 overflow-x-auto pb-2">
+<button class="shrink-0 bg-sky-600 text-white border border-sky-600 rounded-xl px-3 py-2 text-xs font-black" data-prep-scenario="auto" onclick="setPreparationScenario('auto')">🌤️ 今の天気</button>
+<button class="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold" data-prep-scenario="rain" onclick="setPreparationScenario('rain')">☔ 雨</button>
+<button class="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold" data-prep-scenario="rainWind" onclick="setPreparationScenario('rainWind')">🌧️ 雨＋強風</button>
+<button class="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold" data-prep-scenario="veryHot" onclick="setPreparationScenario('veryHot')">🥵 とても暑い</button>
+<button class="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold" data-prep-scenario="thunder" onclick="setPreparationScenario('thunder')">⛈️ 雷</button>
+<button class="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold" data-prep-scenario="heavyRain" onclick="setPreparationScenario('heavyRain')">🌊 大雨</button>
+<button class="shrink-0 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold" data-prep-scenario="snow" onclick="setPreparationScenario('snow')">❄️ 雪</button>
+</div>
+<p class="mt-3 text-xs font-black text-slate-700">持っていく物・することを、いくつでも選んでね。</p>
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3" id="preparationChoices"></div>
+<button class="mt-5 w-full bg-sky-500 hover:bg-sky-600 text-white rounded-2xl py-3 font-black" id="checkPreparationBtn" onclick="checkPreparationChoices()">選んだ理由を確かめる</button>
+<div class="hidden mt-4 rounded-2xl border p-4 text-sm leading-relaxed" id="preparationFeedback"></div>
+<p class="mt-3 text-[10px] text-slate-400" id="preparationSavedAt"></p>
+</div>
+</div>
+<div class="mt-6">
+<button class="w-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 rounded-2xl py-3 font-black" data-bottom-back="true" onclick="backToHome()">← 戻る</button>
+</div>
+</section>
+<!-- 家族の行動ルール -->
+<section class="screen hidden px-5 py-7" id="screen-family-rules">
+<div class="max-w-4xl mx-auto">
+<button class="mb-4 text-xs font-bold text-violet-600" onclick="backToHome()">← 戻る</button>
+<div class="bg-white/95 rounded-3xl border border-white shadow-lg p-6">
+<div class="flex justify-between items-start gap-3">
+<div>
+<p class="text-xs text-violet-500 font-black">家族で話して決めよう</p>
+<h2 class="text-2xl font-black text-slate-800 mt-1">🏠 わたしの行動ルール</h2>
+</div>
+<span class="text-[10px] bg-cyan-50 border border-cyan-200 text-cyan-700 rounded-full px-3 py-1 font-bold">📴 オフライン対応</span>
+</div>
+<div class="mt-4 bg-violet-50 border border-violet-200 rounded-2xl p-4 text-xs text-violet-900 leading-relaxed">
+                ひとりで正解を決める画面ではありません。まず自分で考えて、そのあと家族と確認しよう。実際の災害では、学校・施設・自治体など、その場の案内を優先してください。
+            </div>
+<div class="mt-6" id="familyRuleScenarioArea">
+<h3 class="font-black text-slate-800">どこにいる時のルールを作る？</h3>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" id="familyRuleScenarioGrid"></div>
+</div>
+<div class="hidden mt-6 border border-violet-200 rounded-3xl p-5 bg-violet-50/60" id="familyRuleWizard">
+<div class="flex justify-between items-center gap-3">
+<h3 class="font-black text-violet-900" id="familyRuleScenarioTitle"></h3>
+<span class="text-xs font-bold text-violet-500" id="familyRuleProgress"></span>
+</div>
+<p class="mt-5 text-lg font-black text-slate-800" id="familyRuleQuestion"></p>
+<div class="grid gap-3 mt-4" id="familyRuleChoices"></div>
+<div class="mt-4 bg-white rounded-2xl border border-slate-200 p-3">
+<label class="text-[11px] font-black text-slate-600" for="familyRuleCustomInput">家族で決めた別の答えがある時</label>
+<div class="flex flex-col sm:flex-row gap-2 mt-2">
+<input class="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet-300" id="familyRuleCustomInput" maxlength="160" placeholder="短い言葉で入力"/>
+<button class="bg-violet-100 hover:bg-violet-200 text-violet-800 rounded-xl px-4 py-2 text-xs font-black" onclick="saveFamilyRuleCustomAnswer()">この答えを選ぶ</button>
+</div>
+</div>
+<div class="hidden mt-4 rounded-2xl border p-4 text-sm leading-relaxed" id="familyRuleFeedback"></div>
+<div class="grid grid-cols-2 gap-3 mt-4">
+<button class="bg-white border border-slate-200 text-slate-600 rounded-2xl py-3 font-bold" onclick="cancelFamilyRuleWizard()">いったん戻る</button>
+<button class="bg-violet-600 hover:bg-violet-700 text-white rounded-2xl py-3 font-black" disabled="" id="familyRuleNextBtn" onclick="nextFamilyRuleStep()">次へ →</button>
+</div>
+</div>
+<div class="hidden mt-6 border border-emerald-200 rounded-3xl p-5 bg-emerald-50/70" id="familyRuleSummary">
+<p class="text-xs text-emerald-600 font-black">できあがり</p>
+<h3 class="text-xl font-black text-emerald-900 mt-1">✨ わたしの行動ルール</h3>
+<div class="mt-4 space-y-3" id="familyRuleSummaryContent"></div>
+<div class="mt-4 bg-white/80 rounded-2xl p-4 text-xs text-slate-600 leading-relaxed">
+                    この内容は「下書き」です。家族と話して、集合場所や連絡方法を確かめたら保存しよう。
+                </div>
+<div class="grid grid-cols-2 gap-3 mt-4">
+<button class="bg-white border border-emerald-200 text-emerald-800 rounded-2xl py-3 font-bold" onclick="restartCurrentFamilyRule()">考え直す</button>
+<button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl py-3 font-black" onclick="saveCurrentFamilyRule()">端末に保存</button>
+</div>
+</div>
+</div>
+<div class="mt-5 bg-white/95 rounded-3xl border border-white shadow-lg p-6">
+<div class="flex justify-between items-center gap-3">
+<div>
+<h3 class="font-black text-slate-800">保存した家族ルール</h3>
+<p class="text-[10px] text-slate-400 mt-1">この端末に保存され、通信がない時も見られます。</p>
+</div>
+<span class="bg-violet-100 text-violet-700 rounded-full px-3 py-1 text-xs font-black" id="familyRuleSavedCount">0</span>
+</div>
+<div class="space-y-3 mt-4" id="savedFamilyRulesList"></div>
+</div>
+</div>
+<div class="mt-6">
+<button class="w-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 rounded-2xl py-3 font-black" data-bottom-back="true" onclick="backToHome()">← 戻る</button>
+</div>
+</section>
+<!-- 家族で決めたこと -->
+<section class="screen hidden px-5 py-7 offline-soft-pattern" id="screen-offline-kit">
+<div class="max-w-4xl mx-auto">
+<button class="mb-4 text-xs font-bold text-cyan-700" onclick="backFromOfflineKit()">← 戻る</button>
+<div class="bg-white/95 rounded-3xl border border-white shadow-lg p-6">
+<div class="flex justify-between items-start gap-3">
+<div>
+<p class="text-xs text-cyan-600 font-black">通信がなくても確認できる</p>
+<h2 class="text-2xl font-black text-slate-800 mt-1">🏠 家族で決めたこと</h2>
+<p class="text-xs text-slate-500 mt-2" id="offlineOwnerLabel"></p>
+</div>
+<span class="text-[10px] rounded-full px-3 py-1 font-black bg-slate-100 text-slate-600" id="offlineKitNetworkBadge">確認中</span>
+</div>
+<div class="mt-4 bg-cyan-50 border border-cyan-200 rounded-2xl p-4 text-xs text-cyan-900 leading-relaxed">
+                この情報はこの端末の中に保存します。共有の端末を使う場合は、名前や電話番号の扱いに注意してください。天気・警報などの最新情報には通信が必要です。
+            </div>
+<div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+<div>
+<label class="text-xs font-black text-slate-700" for="offlinePrimaryMeeting">📍 第一集合場所</label>
+<input class="mt-2 w-full border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-300" id="offlinePrimaryMeeting" maxlength="160" placeholder="例：○○小学校 体育館前"/>
+</div>
+<div>
+<label class="text-xs font-black text-slate-700" for="offlineSecondaryMeeting">📍 第二集合場所</label>
+<input class="mt-2 w-full border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-300" id="offlineSecondaryMeeting" maxlength="160" placeholder="例：△△公民館"/>
+</div>
+<div>
+<label class="text-xs font-black text-slate-700" for="offlineContactName1">☎️ 連絡する人 1</label>
+<input class="mt-2 w-full border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-300" id="offlineContactName1" maxlength="80" placeholder="名前"/>
+<input class="mt-2 w-full border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-300" id="offlineContactPhone1" maxlength="40" placeholder="電話番号" type="tel"/>
+</div>
+<div>
+<label class="text-xs font-black text-slate-700" for="offlineContactName2">☎️ 連絡する人 2</label>
+<input class="mt-2 w-full border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-300" id="offlineContactName2" maxlength="80" placeholder="名前"/>
+<input class="mt-2 w-full border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-300" id="offlineContactPhone2" maxlength="40" placeholder="電話番号" type="tel"/>
+</div>
+</div>
+<label class="block text-xs font-black text-slate-700 mt-5" for="offlineNoContactRule">📵 電話やネットがつながらない時のルール</label>
+<textarea class="mt-2 w-full border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-300" id="offlineNoContactRule" maxlength="500" placeholder="例：学校にいる時は先生の指示を聞いて、迎えが来るまで学校で待つ" rows="3"></textarea>
+<label class="block text-xs font-black text-slate-700 mt-4" for="offlineNotes">📝 家族で決めたこと・大切なメモ</label>
+<textarea class="mt-2 w-full border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-300" id="offlineNotes" maxlength="1000" placeholder="例：無理に家へ戻らず、その場の安全と案内を優先する" rows="4"></textarea>
+<button class="mt-5 w-full bg-cyan-600 hover:bg-cyan-700 text-white rounded-2xl py-3 font-black" onclick="saveOfflinePlan()">この端末に保存する</button>
+<div class="hidden mt-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 text-xs font-bold" id="offlineSaveMessage"></div>
+<p class="mt-3 text-[10px] text-slate-400" id="offlineLastSavedAt"></p>
+</div>
+<div class="mt-5 grid grid-cols-1 lg:grid-cols-2 gap-5">
+<div class="bg-white/95 rounded-3xl border border-white shadow-lg p-5">
+<h3 class="font-black text-slate-800">🏠 保存した家族ルール</h3>
+<div class="space-y-3 mt-4" id="offlineRulesList"></div>
+</div>
+<div class="bg-white/95 rounded-3xl border border-white shadow-lg p-5">
+<h3 class="font-black text-slate-800">🆘 助けを求められる場所</h3>
+<p class="text-[10px] text-slate-400 mt-1">最後に通信できた時の保存情報です。</p>
+<div class="space-y-3 mt-4" id="offlineHelpPlacesList"></div>
+</div>
+<div class="bg-white/95 rounded-3xl border border-white shadow-lg p-5">
+<h3 class="font-black text-slate-800">⚠️ 危ない場所</h3>
+<p class="text-[10px] text-slate-400 mt-1">状況が変わることがあります。周りを見て判断してください。</p>
+<div class="space-y-3 mt-4" id="offlineDangerPlacesList"></div>
+</div>
+<div class="bg-white/95 rounded-3xl border border-white shadow-lg p-5">
+<h3 class="font-black text-slate-800">🧭 困った時に思い出すこと</h3>
+<div class="space-y-3 mt-4 text-xs text-slate-700 leading-relaxed">
+<div class="bg-sky-50 border border-sky-200 rounded-2xl p-3"><b>1. まず自分の身を守る</b><br/>頭を守り、倒れそうな物・割れた物などから離れる。</div>
+<div class="bg-violet-50 border border-violet-200 rounded-2xl p-3"><b>2. ひとりで無理に決めない</b><br/>先生・施設の人・信頼できる大人や、助けを求められる場所を頼る。</div>
+<div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3"><b>3. 家族と決めたルールを確認</b><br/>電話がつながらない時も、集合場所と行動ルールを手がかりにする。</div>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-6">
+<button class="w-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 rounded-2xl py-3 font-black" data-bottom-back="true" onclick="backFromOfflineKit()">← 戻る</button>
+</div>
+<button class="screen-bottom-back" onclick="backToHome()" type="button">← 戻る</button></section>
+<!-- クイズ -->
+<section class="screen hidden px-5 py-7" id="screen-quiz">
+<div class="max-w-2xl mx-auto">
+<button class="mb-4 text-xs font-bold text-amber-700" onclick="backToHome()">← 戻る</button>
+<div class="bg-white/95 rounded-3xl border border-amber-100 shadow-lg p-6">
+    <div class="flex items-start justify-between gap-3">
+        <div><p class="text-xs text-amber-600 font-black">ランダムな1問</p><h2 class="text-2xl font-black mt-1">🧠 クイズに挑戦しよう！</h2></div>
+        <span class="text-3xl">💭</span>
+    </div>
+    <p class="mt-3 text-xs text-slate-500">正解だけを覚えるより、「どうして？」まで考えてみよう。</p>
+    <div class="mt-6 text-sm text-slate-500" id="quizLoading">問題を読み込んでいます...</div>
+    <div class="hidden mt-6" id="quizArea">
+        <div class="flex items-center justify-between gap-2"><span class="inline-block text-[10px] bg-amber-50 border border-amber-200 text-amber-700 rounded-full px-3 py-1 font-black" id="quizTopic"></span><span class="text-[10px] text-slate-400" id="quizProgress"></span></div>
+        <p class="text-base font-black text-slate-800 whitespace-pre-line leading-relaxed mt-3" id="quizQuestion"></p>
+        <div class="grid gap-3 mt-5" id="quizChoices"></div>
+        <div class="hidden mt-5 rounded-2xl p-4 text-sm whitespace-pre-line leading-relaxed" id="quizAnswerBox"></div>
+        <button class="hidden mt-4 w-full bg-amber-500 hover:bg-amber-600 text-white rounded-2xl py-3 font-black" id="quizNextBtn" onclick="nextQuizQuestion()">もう1問やってみる →</button>
+    </div>
+    <span class="hidden" id="quizScore"></span>
+</div>
+</div>
+</section>
+<!-- まちの記録 -->
+<section class="screen hidden px-4 sm:px-5 py-6" id="screen-hazard">
+<div class="max-w-4xl mx-auto">
+<button class="mb-4 text-xs font-bold text-sky-700" onclick="backToHome()">← 戻る</button>
+<div class="bg-white/95 rounded-3xl border border-sky-100 shadow-xl overflow-hidden">
+    <div class="p-5 sm:p-6 border-b border-slate-100">
+        <div class="flex items-start justify-between gap-4">
+            <div><p class="text-xs font-black text-sky-600">日常の気づきを、あとから残す</p><h2 class="text-2xl font-black mt-1">🗺️ わたしのまち</h2><p class="text-xs text-slate-500 mt-2">危ない場所も、安全な場所も。家族で気づきをためていこう。</p></div>
+            <span class="text-3xl">🌱</span>
+        </div>
+        <div class="mt-4 bg-sky-50 border border-sky-200 rounded-2xl p-3 text-xs text-sky-900 font-bold">🔒 現在地は取得しません。危険な場所へ行かず、安全な場所からあとで地図や地区を選んで記録します。</div>
+        <div class="grid grid-cols-3 gap-2 mt-4">
+            <button class="place-add danger" onclick="openHazardPostModal('danger')">⚠️ 危ない場所</button>
+            <button class="place-add safe" onclick="openHazardPostModal('safe')">🏠 安全な場所</button>
+            <button class="place-add child110" onclick="openHazardPostModal('child110')">🛡️ 子ども110番の家</button>
+        </div>
+    </div>
+
+    <div class="p-5 sm:p-6">
+        <div class="grid grid-cols-4 gap-2">
+            <button class="place-filter active-all" id="hazardFilterAll" onclick="setHazardFilter('all')">すべて <span id="hazardCountAll">0</span></button>
+            <button class="place-filter" id="hazardFilterDanger" onclick="setHazardFilter('danger')">⚠️ 危険 <span id="hazardCountDanger">0</span></button>
+            <button class="place-filter" id="hazardFilterSafe" onclick="setHazardFilter('safe')">🏠 安全 <span id="hazardCountSafe">0</span></button>
+            <button class="place-filter" id="hazardFilterChild110" onclick="setHazardFilter('child110')">🛡️ 110番 <span id="hazardCountChild110">0</span></button>
+        </div>
+        <div id="hazardOverviewMap" class="town-map mt-4" aria-label="家族で共有するまちの記録地図"></div>
+        <p class="mt-2 text-[10px] text-slate-400">地図は記録した場所だけを表示します。子どもの現在地や移動履歴は表示しません。</p>
+
+        <div class="mt-6 flex items-center justify-between gap-3"><h3 class="font-black text-slate-800">最近の記録</h3><span class="text-[10px] text-slate-400" id="hazardSyncStatus">同期中...</span></div>
+        <div class="space-y-3 mt-3" id="hazardPostList"></div>
+
+        <div class="mt-7 bg-emerald-50/70 border border-emerald-200 rounded-3xl p-5">
+            <div class="flex items-center justify-between gap-3"><div><p class="text-xs font-black text-emerald-700">家族だけで共有</p><h3 class="font-black text-slate-800 mt-1">家族のマップを一緒に育てる</h3></div><button class="bg-emerald-600 text-white rounded-xl px-3 py-2 text-xs font-black" onclick="openFriendModal()">＋ 家族を追加</button></div>
+            <p class="text-[11px] text-slate-500 mt-2">登録したまちの記録は、接続した家族と共有されます。</p>
+            <div class="mt-3" id="friendRequestsList"></div>
+            <div class="mt-3 space-y-2" id="friendsList"></div>
+        </div>
+    </div>
+</div>
+</div>
+</section>
+
+<!-- まちの記録 投稿モーダル -->
+<div class="hidden fixed inset-0 z-[105] modal-backdrop flex items-center justify-center px-4" id="hazardPostModal">
+<div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl p-6 max-h-[92vh] overflow-y-auto safe-area-bottom">
+<h2 class="text-xl font-black text-slate-800" id="hazardModalTitle">⚠️ 危ない場所を記録</h2>
+<p class="text-xs text-slate-500 mt-1" id="hazardModalSubtitle">家に帰ってからでも記録できます。</p>
+<input id="hazardPlaceKindValue" type="hidden" value="danger"/>
+<label class="block text-xs font-black text-slate-700 mt-5">何を記録する？</label>
+<div class="grid grid-cols-3 gap-2 mt-2">
+<button class="kind-choice danger" id="hazardKindDanger" onclick="setPlaceKind('danger')">⚠️ 危ない</button>
+<button class="kind-choice" id="hazardKindSafe" onclick="setPlaceKind('safe')">🏠 安全</button>
+<button class="kind-choice" id="hazardKindChild110" onclick="setPlaceKind('child110')">🛡️ 110番</button>
+</div>
+<label class="block text-xs font-black text-slate-700 mt-4">場所の種類</label>
+<select class="w-full mt-2 border border-slate-200 rounded-2xl px-4 py-3 bg-white" id="hazardCategory"></select>
+<label class="block text-xs font-black text-slate-700 mt-4" for="hazardPlaceName" id="hazardPlaceNameLabel">場所の名前（任意）</label>
+<input class="w-full mt-2 border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-sky-300" id="hazardPlaceName" maxlength="120" placeholder="例：○○交差点"/>
+<label class="block text-xs font-black text-slate-700 mt-4" for="hazardTextInput" id="hazardTextLabel">どんなところ？</label>
+<textarea class="w-full mt-2 border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-sky-300" id="hazardTextInput" maxlength="2000" placeholder="例：雨の日に水がたまりやすかった" rows="3"></textarea>
+<label class="block text-xs font-black text-slate-700 mt-4">写真（任意）</label>
+<input accept="image/*" class="hidden" id="hazardImageInput" onchange="previewHazardImage(event)" type="file"/>
+<div class="grid grid-cols-2 gap-2 mt-2">
+<button class="bg-sky-50 border border-sky-200 text-sky-800 rounded-xl py-2 text-xs font-bold" id="hazardPhotoChooseBtn" onclick="triggerImageUpload()" type="button">🖼️ 写真を選ぶ</button>
+<button class="bg-slate-100 border border-slate-200 text-slate-600 rounded-xl py-2 text-xs font-bold" id="hazardPhotoNoneBtn" onclick="chooseNoHazardImage()" type="button">写真なし</button>
+</div>
+<p class="mt-2 text-[10px] text-slate-400" id="hazardPhotoChoiceStatus">その場で撮影しなくて大丈夫。写真は任意です。</p>
+<div class="hidden mt-3" id="hazardImagePreviewWrap"><img alt="登録写真のプレビュー" class="w-full max-h-44 object-cover rounded-xl" id="hazardImagePreview"/></div>
+
+<label class="block text-xs font-black text-slate-700 mt-4">場所の選び方</label>
+<select class="w-full mt-2 border border-slate-200 rounded-2xl px-4 py-3 bg-white" id="hazardLocationMode" onchange="updateHazardLocationMode()">
+<option value="area">大まかな地区から選ぶ</option>
+<option value="map">地図を見て、この辺を選ぶ</option>
+<option value="none">場所は付けない</option>
+</select>
+<div class="mt-3" id="hazardAreaSelectWrap">
+<select class="w-full border border-slate-200 rounded-2xl px-4 py-3 bg-white" id="hazardAreaSelect">
+<option value="中山口">中山口</option><option value="本渡町（本渡）">本渡町（本渡）</option><option value="中央新町">中央新町</option><option value="栄町">栄町</option><option value="古川町">古川町</option><option value="川原町">川原町</option><option value="船之尾町">船之尾町</option><option value="東浜町">東浜町</option><option value="諏訪町">諏訪町</option><option value="南町">南町</option><option value="浄南町">浄南町</option><option value="港町">港町</option><option value="東町">東町</option><option value="南新町">南新町</option><option value="太田町">太田町</option><option value="大浜町">大浜町</option><option value="城下町">城下町</option><option value="川原新町">川原新町</option><option value="山の手町">山の手町</option>
+</select>
+</div>
+<div class="hidden mt-3" id="hazardMapSelectWrap">
+    <div class="bg-sky-50 border border-sky-200 text-sky-900 rounded-2xl p-3 text-[11px] font-bold">家や安全な場所から、覚えている場所を地図でタップしてください。現在地は使いません。</div>
+    <div id="hazardMapPicker" class="town-map-picker mt-3"></div>
+    <p id="hazardMapSelectionLabel" class="mt-2 text-xs text-slate-500">まだ場所を選んでいません。</p>
+</div>
+<div class="hidden mt-4 text-xs font-bold p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700" id="hazardPostError"></div>
+<div class="grid grid-cols-2 gap-3 mt-5">
+<button class="bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl py-3 font-bold" onclick="closeHazardPostModal()">キャンセル</button>
+<button class="bg-sky-600 hover:bg-sky-700 text-white rounded-2xl py-3 font-black" id="hazardSubmitBtn" onclick="submitHazardPost()">記録する</button>
+</div>
+</div>
+</div>
+<!-- 家族共有 追加モーダル -->
+<div class="hidden fixed inset-0 z-[100] modal-backdrop flex items-center justify-center px-5" id="friendModal">
+<div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl p-6">
+<h2 class="text-xl font-black text-slate-800">家族を追加</h2>
+<p class="text-xs text-slate-500 mt-1 leading-relaxed">家族が作ったアカウント名を検索して、マップを共有できます。</p>
+<div class="relative mt-5">
+<input autocomplete="off" class="w-full border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:ring-2 focus:ring-purple-300" id="friendSearchInput" maxlength="100" oninput="handleFriendSearchInput()" placeholder="名前を入力（例：R）" type="text"/>
+<div class="hidden absolute right-4 top-3 text-xs text-slate-400" id="friendSearchSpinner">検索中...</div>
+</div>
+<div class="mt-3 text-[11px] text-slate-400" id="friendSearchHint">1文字以上入力すると候補が表示されます。</div>
+<div class="mt-3 max-h-64 overflow-y-auto space-y-2" id="friendSearchResults"></div>
+<div class="hidden mt-3 text-xs font-bold p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700" id="friendModalError"></div>
+<button class="mt-5 w-full bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl py-3 font-bold" onclick="closeFriendModal()">閉じる</button>
+</div>
+</div>
+<!-- リクエスト詳細モーダル -->
+<div class="hidden fixed inset-0 z-[110] modal-backdrop flex items-center justify-center px-5" id="friendRequestModal">
+<div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl p-6">
+<div class="text-center">
+<div class="text-5xl mb-3">👋</div>
+<h2 class="text-xl font-black text-slate-800">家族共有リクエスト</h2>
+<p class="text-sm text-slate-600 mt-3 leading-relaxed" id="requestModalText"></p>
+</div>
+<div class="mt-5 bg-slate-50 rounded-2xl p-4">
+<p class="text-[10px] text-slate-400">許可すると家族で共有される情報</p>
+<ul class="text-xs text-slate-700 mt-2 space-y-1">
+<li>✓ まちの記録</li>
+<li>✓ 登録した写真（任意）</li>
+<li>✓ 地図で選んだ場所や地区</li>
+<li>✓ 危ない場所・安全な場所のメモ</li>
+</ul>
+<p class="text-[10px] text-rose-500 mt-3 font-bold">✕ 現在地や移動履歴は取得・共有しません。</p>
+</div>
+<div class="grid grid-cols-2 gap-3 mt-5">
+<button class="bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl py-3 font-bold" onclick="rejectCurrentFriendRequest()">拒否</button>
+<button class="bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl py-3 font-black" onclick="acceptCurrentFriendRequest()">許可</button>
+</div>
+</div>
+</div>
+<!-- オフライン表示 -->
+<div class="hidden fixed left-4 right-4 bottom-4 z-[190] max-w-xl mx-auto safe-area-bottom" id="networkBanner">
+<div class="bg-slate-900/95 text-white rounded-2xl shadow-2xl px-4 py-3 flex items-center gap-3">
+<span class="text-xl">📴</span>
+<div class="flex-1">
+<p class="text-xs font-black">オフラインです</p>
+<p class="text-[10px] text-white/80 mt-0.5" id="networkBannerText">保存した家族ルールや安心メモは見られます。</p>
+</div>
+<button class="bg-white/15 hover:bg-white/25 rounded-xl px-3 py-2 text-[10px] font-black" onclick="switchScreen('offline-kit')">安心メモ</button>
+</div>
+</div>
+<!-- 通知バナー -->
+<div class="fixed top-20 right-4 z-[200] w-[min(380px,calc(100vw-32px))] translate-x-full transition-transform duration-300" hidden="" id="pushNotificationBanner">
+<div class="bg-white rounded-2xl shadow-2xl border border-slate-200 p-4">
+<div class="flex gap-3">
+<div class="text-2xl">🔔</div>
+<div class="flex-1">
+<p class="font-black text-sm text-slate-800" id="pushNotificationTitle"></p>
+<p class="text-xs text-slate-500 mt-1" id="pushNotificationText"></p>
+</div>
+<button class="text-slate-400 font-black" onclick="closePushBanner()">×</button>
+</div>
+</div>
+</div>
+
+<!-- Copyright -->
+<footer class="px-4 py-6 text-center text-[10px] sm:text-xs text-slate-400 bg-white/50 border-t border-slate-200/70">
+  <p class="font-bold text-slate-500">© 2026 防災アプリ. All Rights Reserved.</p>
+  <p class="mt-1">画像・文章・デザイン・プログラムの無断転載・複製を禁止します。</p>
+</footer>
+
+</body>
+</html>
