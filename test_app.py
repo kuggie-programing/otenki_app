@@ -56,6 +56,19 @@ class APITests(unittest.TestCase):
         self.assertIsNotNone(user)
         self.assertEqual(user["id"],uid)
 
+    def test_account_survives_stale_save_without_logout(self):
+        u=self.register("no-logout-key","ログアウト不要")
+        # 古いバックグラウンド処理が users={} のスナップショットを保存しようとしても
+        # 既存アカウントは append-only guard で保持される。
+        stale=json.loads(json.dumps(self.mod.DEFAULT_DATA))
+        self.mod.save_data(stale)
+        self.assertIn(u["id"],self.mod.load_data()["users"])
+        # ログアウトAPI/操作を挟まず、別JsonStore（再起動相当）から同じキーで確認。
+        fresh=self.mod.JsonStore(self.mod.DATA_FILE,self.mod.DEFAULT_DATA,self.mod.DATA_LOCK)
+        found=self.mod.find_account(fresh.read(),"no-logout-key")
+        self.assertIsNotNone(found)
+        self.assertEqual(found["id"],u["id"])
+
     def test_unicode_login_and_authenticated_api(self):
         key="あしたのキー１２３🔑"
         self.register(key)

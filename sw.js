@@ -1,6 +1,6 @@
 /* Complete set: local shell only; API/auth responses are NEVER cached. */
-const CACHE = "otenki-20260928-camp1";
-const REQUIRED = ["/index.html","/main.js?v=20260928-hierarchy1","/api-config.js?v=20260928-hierarchy1","/app.css?v=20260928-hierarchy1","/manifest.webmanifest",
+const CACHE = "otenki-20261006-final-audited1";
+const REQUIRED = ["/index.html","/main.js?v=20261006-accountsafe2","/api-config.js?v=20260928-camp1","/app.css?v=20261002-bugfix1","/manifest.webmanifest",
     "/quiz.json","/icon-192.png","/icon-512.png","/badge-96.png","/tyokin.png"];
 const ASSET_PATHS = new Set(REQUIRED.map(path=>path.split("?")[0]));
 self.addEventListener("install",event=>{
@@ -29,7 +29,7 @@ self.addEventListener("fetch",event=>{
         })());
         return;
     }
-    if(!ASSET_PATHS.has(url.pathname) && !["/icon.png","/badge.png","/quiz.txt"].includes(url.pathname))return;
+    if(!ASSET_PATHS.has(url.pathname) && !["/icon.png","/badge.png"].includes(url.pathname))return;
     event.respondWith((async()=>{
         const cache=await caches.open(CACHE);
         const stored=await cache.match(request);

@@ -1,0 +1,20 @@
+まいにち防災 最終パッケージ監査 2026-10-06
+
+・9/29完全版に存在したプロジェクトファイル: 欠落0
+・HTML/Service Worker/Manifest/JSが参照するローカル実行ファイル: 欠落0
+・Python構文: OK
+・JavaScript構文: OK
+・quiz.json / manifest.webmanifest: JSON解析OK
+・PNG 6ファイル: PNGヘッダー/寸法確認OK
+・HTML重複ID: 0
+・HTMLイベントから呼ぶ未定義関数: 0
+・保存中核テスト: 16/16 PASS
+・ZIP CRC: 作成後に検査
+
+意図的に含めないもの:
+・otenki_data.json（本番の既存アカウント/共有データを上書きしないため）
+・.env（秘密鍵/APIキーをZIPへ入れないため。.env.exampleのみ同梱）
+・__pycache__ / .pytest_cache（実行に不要なキャッシュ）
+
+本番では Render の Persistent Disk 配下を OTENKI_DATA_FILE に設定すること。
+・旧 quiz.txt の未使用許可参照を削除。現在のクイズ実体は quiz.json のみ。

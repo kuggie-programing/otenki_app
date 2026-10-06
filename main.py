@@ -19,10 +19,10 @@ import queue
 from urllib.parse import urlparse
 from collections import deque
 from pathlib import Path
-from app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path
+from app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path, merge_append_only_users
 
 BASE_DIR = Path(__file__).resolve().parent
-APP_VERSION = "20260927-modalfix1"
+APP_VERSION = "20261006-final-audited1"
 try:
     from dotenv import load_dotenv
     load_dotenv(BASE_DIR / ".env", override=False)
@@ -50,7 +50,7 @@ if allowed_origins:
 
 PUBLIC_FILES = {
     "index.html", "main.js", "api-config.js", "app.css", "sw.js",
-    "manifest.webmanifest", "quiz.txt", "quiz.json",
+    "manifest.webmanifest", "quiz.json",
     "icon.png", "icon-192.png", "icon-512.png", "badge.png", "badge-96.png", "tyokin.png"
 }
 @app.get("/<path:filename>")
@@ -106,7 +106,49 @@ def limit_auth_failures():
 # 設定
 # =========================================================
 
-DATA_FILE = str(resolve_data_path(BASE_DIR, os.environ.get("OTENKI_DATA_FILE", "")))
+def resolve_runtime_data_file() -> str:
+    configured = os.environ.get("OTENKI_DATA_FILE", "").strip()
+    if configured:
+        return str(resolve_data_path(BASE_DIR, configured))
+
+    # Render の Persistent Disk を /var/data 等へマウントしている場合は、
+    # 環境変数が抜けてもソース側の一時領域へ戻らないようにする。
+    if os.environ.get("RENDER"):
+        for directory in (Path("/var/data"), BASE_DIR / "storage", BASE_DIR / "data"):
+            try:
+                if directory.is_dir() and os.path.ismount(directory):
+                    return str((directory / "otenki_data.json").resolve())
+            except OSError:
+                continue
+
+    return str(resolve_data_path(BASE_DIR, ""))
+
+
+DATA_FILE = resolve_runtime_data_file()
+
+def persistent_storage_is_configured() -> bool:
+    """Renderで明らかな一時保存先のまま新規登録する事故を防ぐ。
+
+    OTENKI_DATA_FILE が明示されている場合は運用者の設定を尊重する。
+    未設定時は既知の非ルートマウント上にDATA_FILEがある場合のみ永続領域とみなす。
+    ローカル実行では制限しない。
+    """
+    if not os.environ.get("RENDER"):
+        return True
+    if os.environ.get("OTENKI_DATA_FILE", "").strip():
+        return True
+    path = Path(DATA_FILE).resolve().parent
+    for candidate in (path, *path.parents):
+        if candidate == Path(candidate.anchor):
+            break
+        try:
+            if candidate.exists() and os.path.ismount(candidate):
+                return True
+        except OSError:
+            pass
+    return False
+
+PERSISTENT_STORAGE_OK = persistent_storage_is_configured()
 
 OPENWEATHER_API_KEY = os.environ.get(
     "OPENWEATHER_API_KEY",
@@ -117,6 +159,14 @@ OPENWEATHER_LAT = 32.4547
 OPENWEATHER_LON = 130.1978
 
 DATA_LOCK = threading.RLock()
+
+def data_transaction(func):
+    """read→変更→save を1本のロック内で実行し、並行更新の巻き戻しを防ぐ。"""
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        with DATA_LOCK:
+            return func(*args, **kwargs)
+    return wrapper
 
 FRIEND_REQUEST_BLOCK_DAYS = 7
 
@@ -248,7 +298,12 @@ def load_data():
 
 
 def save_data(data):
-    STORE.write(data)
+    # users は追加専用。古いスナップショットやバックグラウンド処理が
+    # 既存アカウントを巻き戻して消さないよう、直前の保存内容と必ず統合する。
+    with DATA_LOCK:
+        current = STORE.read()
+        protected = merge_append_only_users(current, data)
+        STORE.write(protected)
 
 
 # =========================================================
@@ -541,7 +596,8 @@ def health():
     # 氏名・キー・保存先のパスは返さない。
     data = load_data()
     return jsonify({"ok": True, "app": "otenki", "version": APP_VERSION,
-                    "has_accounts": bool(data["users"])})
+                    "has_accounts": bool(data["users"]),
+                    "persistent_storage": bool(PERSISTENT_STORAGE_OK)})
 
 
 # =========================================================
@@ -552,6 +608,11 @@ def health():
     "/api/account/register"
 )
 def register_account():
+    if os.environ.get("RENDER") and not PERSISTENT_STORAGE_OK:
+        return jsonify({
+            "error": "データを永続保存できる設定を確認できないため、新規登録を停止しました。RenderのPersistent DiskとOTENKI_DATA_FILEを確認してください。既存データは変更していません。",
+            "code": "PERSISTENT_STORAGE_REQUIRED"
+        }), 503
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return jsonify({"error": "送信データの形式が正しくありません。"}), 400
@@ -606,9 +667,20 @@ def login_account():
                                 "code": "ACCOUNT_STORE_EMPTY"}), 401
             return jsonify({"error": "セキュリティキーが一致しません。「表示」で大文字・小文字・全角・半角を確認してください。接続先が以前と同じかも確認してください。",
                             "code": "INVALID_SECURITY_KEY"}), 401
+        # ログアウトを保存トリガーにしない。ログイン成功時点で現在のアカウントを
+        # もう一度ディスクへ確定し、直後に再読込して存在を確認する。
+        stored_user = data["users"].get(user["id"])
+        if isinstance(stored_user, dict):
+            stored_user["last_login_at"] = now_utc_iso()
+        save_data(data)
+        verified = find_account(load_data(), key)
+        if not verified or verified.get("id") != user["id"]:
+            raise DataStoreError("ログイン後のアカウント保存確認に失敗しました。保存先とバックアップを確認してください。")
+        user = verified
         _clear_auth_failures()
-        friends = [public_user(dict(data["users"][fid], id=fid))
-                   for fid in get_friend_ids(data, user["id"]) if fid in data["users"]]
+        latest = load_data()
+        friends = [public_user(dict(latest["users"][fid], id=fid))
+                   for fid in get_friend_ids(latest, user["id"]) if fid in latest["users"]]
         return jsonify({"ok": True, "user": public_user(user), "friends": friends})
 
 
@@ -822,6 +894,7 @@ def search_users(
     "/api/friends/request"
 )
 @require_user
+@data_transaction
 def send_friend_request(
     user
 ):
@@ -1048,6 +1121,7 @@ def send_friend_request(
     "/api/friends/requests"
 )
 @require_user
+@data_transaction
 def get_friend_requests(
     user
 ):
@@ -1122,6 +1196,7 @@ def get_friend_requests(
     "/api/friends/requests/<request_id>/accept"
 )
 @require_user
+@data_transaction
 def accept_friend_request(
     user,
     request_id
@@ -1251,6 +1326,7 @@ def accept_friend_request(
     "/api/friends/requests/<request_id>/reject"
 )
 @require_user
+@data_transaction
 def reject_friend_request(
     user,
     request_id
@@ -1326,6 +1402,7 @@ def reject_friend_request(
     "/api/friends/requests/<request_id>/cancel"
 )
 @require_user
+@data_transaction
 def cancel_friend_request(
     user,
     request_id
@@ -1464,6 +1541,7 @@ def get_friends(
     "/api/friends/<friend_id>"
 )
 @require_user
+@data_transaction
 def remove_friend(
     user,
     friend_id
@@ -1532,6 +1610,7 @@ VALID_PLACE_KINDS = {
     "/api/hazards"
 )
 @require_user
+@data_transaction
 def create_hazard(
     user
 ):
@@ -1881,6 +1960,60 @@ def get_hazards(
 
 
 # =========================================================
+# まちの安全情報削除（自分の記録だけ）
+# =========================================================
+
+@app.delete(
+    "/api/hazards/<post_id>"
+)
+@require_user
+@data_transaction
+def delete_hazard(
+    user,
+    post_id
+):
+
+    data = load_data()
+    post = data.get(
+        "hazard_posts",
+        {}
+    ).get(
+        post_id
+    )
+
+    if not post:
+        return jsonify({
+            "error":
+                "記録が見つかりません。"
+        }), 404
+
+    if post.get(
+        "author_id"
+    ) != user[
+        "id"
+    ]:
+        return jsonify({
+            "error":
+                "自分が登録した記録だけ削除できます。"
+        }), 403
+
+    del data[
+        "hazard_posts"
+    ][post_id]
+
+    save_data(
+        data
+    )
+
+    return jsonify({
+        "ok":
+            True,
+        "deleted_id":
+            post_id
+    })
+
+
+# =========================================================
 # Web Push購読情報
 # =========================================================
 
@@ -1917,6 +2050,7 @@ def normalize_push_subscription(subscription):
     "/api/push/subscribe"
 )
 @require_user
+@data_transaction
 def push_subscribe(
     user
 ):
@@ -1998,6 +2132,7 @@ def push_subscribe(
     "/api/push/unsubscribe"
 )
 @require_user
+@data_transaction
 def push_unsubscribe(
     user
 ):

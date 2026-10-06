@@ -75,6 +75,37 @@ def resolve_data_path(base_dir: str | Path, configured: str = "") -> Path:
     return (path if path.is_absolute() else base / path).resolve()
 
 
+def merge_append_only_users(current: dict, incoming: dict) -> dict:
+    """既存アカウントを通常保存で消さないための保護。
+
+    このアプリにはアカウント削除APIがないため、users は追加専用として扱う。
+    古いスナップショットを誤って保存しても、既存ユーザーと認証情報を保持する。
+    """
+    if not isinstance(current, dict) or not isinstance(incoming, dict):
+        raise DataStoreError("保存データの形式が正しくありません。")
+    result = copy.deepcopy(incoming)
+    current_users = current.get("users", {})
+    incoming_users = result.get("users", {})
+    if not isinstance(current_users, dict) or not isinstance(incoming_users, dict):
+        raise DataStoreError("users の形式が正しくありません。保存していません。")
+
+    for user_id, old_user in current_users.items():
+        if user_id not in incoming_users:
+            incoming_users[user_id] = copy.deepcopy(old_user)
+            continue
+        if isinstance(old_user, dict) and isinstance(incoming_users[user_id], dict):
+            merged = copy.deepcopy(old_user)
+            merged.update(copy.deepcopy(incoming_users[user_id]))
+            # 認証キーと登録日時は通常処理から変更・消去させない。
+            for immutable in ("security_key_hash", "created_at"):
+                if immutable in old_user:
+                    merged[immutable] = copy.deepcopy(old_user[immutable])
+            incoming_users[user_id] = merged
+
+    result["users"] = incoming_users
+    return result
+
+
 class JsonStore:
     """単一プロセス・複数スレッド用。呼び出し元もread→変更→writeをlock内で行う。"""
     def __init__(self, path: str | Path, defaults: dict, lock=None):
@@ -139,6 +170,17 @@ class JsonStore:
                 os.replace(backup_tmp, backup_path)
             os.replace(temp, self.path)
             temp = None
+            # ファイル本体だけでなくディレクトリエントリも可能な環境では同期する。
+            # プロセス終了直後でも「登録したのに次回消えた」を起こしにくくする。
+            try:
+                dir_fd = os.open(str(self.path.parent), os.O_RDONLY)
+                try:
+                    os.fsync(dir_fd)
+                finally:
+                    os.close(dir_fd)
+            except OSError:
+                # Windows等、ディレクトリfsync非対応環境では従来どおり続行。
+                pass
         except DataStoreError:
             raise
         except (OSError, ValueError) as exc:

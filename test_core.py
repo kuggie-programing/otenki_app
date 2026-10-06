@@ -2,7 +2,7 @@
 import unittest, tempfile, json, threading, base64, os
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path
+from app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path, merge_append_only_users
 
 class CoreTests(unittest.TestCase):
     def setUp(self):
@@ -75,4 +75,16 @@ class CoreTests(unittest.TestCase):
         data=self.store.read();data["number"]=float("nan")
         with self.assertRaises(DataStoreError):self.store.write(data)
         self.assertEqual(self.path.read_bytes(),before)
+    def test_append_only_user_guard_restores_missing_account(self):
+        current={"users":{"a":{"name":"A","security_key_hash":"hash-a","created_at":"old"}},"friendships":{},"events":[]}
+        incoming={"users":{},"friendships":{},"events":[]}
+        merged=merge_append_only_users(current,incoming)
+        self.assertEqual(merged["users"]["a"],current["users"]["a"])
+    def test_append_only_user_guard_preserves_auth_fields_but_allows_metadata_update(self):
+        current={"users":{"a":{"name":"A","security_key_hash":"hash-a","created_at":"old"}},"friendships":{},"events":[]}
+        incoming={"users":{"a":{"name":"A","security_key_hash":"wrong","created_at":"wrong","last_login_at":"new"}},"friendships":{},"events":[]}
+        merged=merge_append_only_users(current,incoming)
+        self.assertEqual(merged["users"]["a"]["security_key_hash"],"hash-a")
+        self.assertEqual(merged["users"]["a"]["created_at"],"old")
+        self.assertEqual(merged["users"]["a"]["last_login_at"],"new")
 if __name__=="__main__":unittest.main()

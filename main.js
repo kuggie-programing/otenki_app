@@ -44,6 +44,50 @@ function ensureLeafletLoaded() {
 function storageRead(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function storageWrite(key,value) { try { localStorage.setItem(key,value); return true; } catch { return false; } }
 function storageDelete(key) { try { localStorage.removeItem(key); return true; } catch { return false; } }
+function durableBackupKey(key) { return `${key}:backup`; }
+function durableStorageWrite(key, value) {
+    // 重要な端末データは本体と予備の2か所へ同期保存する。
+    // ログアウト操作を保存トリガーにしない。
+    const mainOK = storageWrite(key, value);
+    const backupOK = storageWrite(durableBackupKey(key), value);
+    return mainOK || backupOK;
+}
+function durableStorageDelete(key) {
+    // 意図して消す時は本体と予備を同時に消し、古い下書きが復活しないようにする。
+    const mainOK = storageDelete(key);
+    const backupOK = storageDelete(durableBackupKey(key));
+    return mainOK && backupOK;
+}
+function durableStorageRead(key) {
+    const primary = storageRead(key);
+    if (primary !== null) return { value: primary, fromBackup: false };
+    const backup = storageRead(durableBackupKey(key));
+    if (backup !== null) {
+        storageWrite(key, backup);
+        return { value: backup, fromBackup: true };
+    }
+    return { value: null, fromBackup: false };
+}
+function durableJsonRead(key, validate) {
+    const candidates = [
+        {value: storageRead(key), fromBackup:false},
+        {value: storageRead(durableBackupKey(key)), fromBackup:true}
+    ];
+    let sawStoredValue = false;
+    for (const candidate of candidates) {
+        if (candidate.value === null) continue;
+        sawStoredValue = true;
+        try {
+            const parsed = JSON.parse(candidate.value);
+            if (!validate || validate(parsed)) {
+                if (candidate.fromBackup) storageWrite(key, candidate.value);
+                return { value: parsed, raw: candidate.value, fromBackup: candidate.fromBackup };
+            }
+        } catch {}
+    }
+    if (sawStoredValue) throw new Error("InvalidDurableStorage");
+    return { value: null, raw: null, fromBackup: false };
+}
 function encodeSecurityKey(value) {
     return btoa(Array.from(new TextEncoder().encode(value), x=>String.fromCharCode(x)).join(""));
 }
@@ -141,18 +185,31 @@ async function checkConnection() {
         : r.error || "防災アプリのサーバーか確認できませんでした。接続先を確認してください。";
 }
 async function restoreSavedLogin() {
-    if (!appState.accountId) return;
-    if (!navigator.onLine) { updateUserHeader(); openScreen("dashboard"); return; }
+    if (!appState.accountId || !appState.securityKey) { openScreen("login"); return false; }
+    if (!navigator.onLine) { updateUserHeader(); openScreen("dashboard"); return true; }
     const epoch=authEpoch;
     const result=await apiRequest("/api/account/me",{},10000);
-    if (epoch!==authEpoch) return;
-    if (result.ok && result.data.user?.id===appState.accountId) {
-        appState.userName=result.data.user.name;
-        saveAppState(); updateUserHeader(); openScreen("dashboard"); startPolling();
-    } else if (result.status===401) {
+    if (epoch!==authEpoch) return false;
+    if (result.ok) {
+        if (result.data.user?.id===appState.accountId) {
+            appState.userName=result.data.user.name;
+            saveAppState(); updateUserHeader(); openScreen("dashboard"); startPolling(); return true;
+        }
+        // 認証自体は成功しても、保存していたアカウントIDと違う場合は別人として扱う。
+        // キャッシュ画面を開かず、保存ログインだけを解除して再ログインしてもらう。
         clearLoginSession(); openScreen("login");
-        showLoginError("保存したログイン情報を確認できません。元のキーと接続先を確認してください。端末の知恵・安心メモは消していません。");
+        showLoginError("保存していたアカウント情報と現在のログイン情報が一致しません。もう一度ログインしてください。端末の知恵・安心メモは消していません。");
+        return false;
     }
+    if (result.status===401) {
+        clearLoginSession(); openScreen("login");
+        showLoginError("保存したログイン情報の期限・キーを確認できませんでした。もう一度ログインしてください。端末の知恵・安心メモは消していません。");
+        return false;
+    }
+    // 一時的な通信失敗では保存ログインを壊さない。キャッシュ画面へ戻して再試行できるようにする。
+    updateUserHeader(); openScreen("dashboard");
+    console.warn("保存ログインの再確認を完了できませんでした。通信回復後に再確認します。", result.error || "");
+    return true;
 }
 function backToHome() {
     if (appState.accountId) openScreen("dashboard");
@@ -266,8 +323,13 @@ async function apiRequest(path, options = {}, timeout = 15000) {
 ===================================================== */
 function saveAppState() {
     if (!appState.accountId || !appState.securityKey) return false;
-    const data = {...appState, apiBase:API_BASE_URL, version:5};
+    const data = {...appState, apiBase:API_BASE_URL, version:6};
     const value = JSON.stringify(data);
+    // キーを含まない「最後に使っていたアカウント」情報は常時保存。
+    // セッションが閉じても、端末データの所有者を見失わないために使う。
+    storageWrite("otenkiLastAccountRef", JSON.stringify({
+        accountId: appState.accountId, userName: appState.userName, apiBase: API_BASE_URL, savedAt: new Date().toISOString()
+    }));
     try {
         sessionStorage.setItem("otenkiAppState", value);
         if (rememberLogin) storageWrite("otenkiAppState", value);
@@ -286,7 +348,11 @@ function loadAppState() {
     if (!raw) return;
     try {
         const data = JSON.parse(raw);
-        if (!data || typeof data !== "object" || !data.accountId || !data.securityKey) return;
+        if (!data || typeof data !== "object" || !data.accountId || !data.securityKey) {
+            storageDelete("otenkiAppState");
+            try { sessionStorage.removeItem("otenkiAppState"); } catch {}
+            return;
+        }
         if (data.apiBase && data.apiBase !== API_BASE_URL) {
             showLoginError("前回と接続先が違います。元の登録データがあるサーバーを確認してください。");
             return;
@@ -298,7 +364,11 @@ function loadAppState() {
             appState[k] = Array.isArray(data[k]) ? data[k] : [];
         });
         rememberLogin = Boolean(storageRead("otenkiAppState"));
-    } catch { showLoginError("保存したログイン情報を読み込めません。もう一度ログインしてください。"); }
+    } catch {
+        storageDelete("otenkiAppState");
+        try { sessionStorage.removeItem("otenkiAppState"); } catch {}
+        showLoginError("保存したログイン情報を読み込めませんでした。ログイン情報だけ初期化しました。知恵や安心メモは消していません。");
+    }
 }
 
 function createDefaultOfflineProfile() {
@@ -350,21 +420,21 @@ function getOfflineStorageKey() {
     if (appState.accountId) {
         return `otenkiOfflineProfile:${appState.accountId}`;
     }
-    return storageRead("otenkiLastOfflineProfileKey") || "otenkiOfflineProfile:guest";
+    return durableStorageRead("otenkiLastOfflineProfileKey").value || "otenkiOfflineProfile:guest";
 }
 
 function loadOfflineProfile(storageKey = "") {
     try {
         const key = storageKey || getOfflineStorageKey();
-        const raw = storageRead(key);
-        offlineProfile = normalizeOfflineProfile(raw ? JSON.parse(raw) : null);
+        const stored = durableJsonRead(key, value => value && typeof value === "object" && !Array.isArray(value));
+        offlineProfile = normalizeOfflineProfile(stored.value);
         currentOfflineStorageKey = key;
 
         if (appState.accountId) {
             offlineProfile.ownerId = appState.accountId;
             offlineProfile.ownerName = appState.userName;
             currentOfflineStorageKey = `otenkiOfflineProfile:${appState.accountId}`;
-            storageWrite("otenkiLastOfflineProfileKey", currentOfflineStorageKey);
+            durableStorageWrite("otenkiLastOfflineProfileKey", currentOfflineStorageKey);
         }
     } catch (error) {
         console.error("オフライン情報の読み込みエラー:", error);
@@ -407,9 +477,9 @@ function saveOfflineProfile(touchSavedAt = true) {
             offlineProfile.lastSavedAt = new Date().toISOString();
         }
 
-        if (!storageWrite(key, JSON.stringify(offlineProfile))) return false;
+        if (!durableStorageWrite(key, JSON.stringify(offlineProfile))) return false;
         if (hasOfflineProfileContent(offlineProfile) || appState.accountId) {
-            storageWrite("otenkiLastOfflineProfileKey", key);
+            durableStorageWrite("otenkiLastOfflineProfileKey", key);
         }
         updateOfflineEntryAvailability();
         updateOfflineSavedLabels();
@@ -430,13 +500,13 @@ function formatSavedTime(value) {
 function updateOfflineEntryAvailability() {
     const button = document.getElementById("openSavedOfflineBtn");
     const hint = document.getElementById("offlineLoginHint");
-    const lastKey = storageRead("otenkiLastOfflineProfileKey");
+    const lastKey = durableStorageRead("otenkiLastOfflineProfileKey").value;
     let exists = false;
 
     if (lastKey) {
         try {
-            const raw = storageRead(lastKey);
-            exists = hasOfflineProfileContent(normalizeOfflineProfile(raw ? JSON.parse(raw) : null));
+            const stored = durableJsonRead(lastKey, value => value && typeof value === "object" && !Array.isArray(value));
+            exists = hasOfflineProfileContent(normalizeOfflineProfile(stored.value));
         } catch {
             exists = false;
         }
@@ -577,10 +647,21 @@ async function handleAuth(type) {
     showLoginError(register ? "アカウントを作成して、ログインできるか確認しています…" : "キーを確認しています…");
 
     try {
-        let result = await apiRequest(register ? "/api/account/register" : "/api/account/login", {
-            method:"POST", skipAuth:true,
-            body:JSON.stringify(register ? {name,security_key:enteredKey} : {security_key:enteredKey})
-        }, 20000);
+        // ログインと新規登録は明確に分離する。
+        // 「ログイン」を押した場合は /api/account/login 以外を絶対に呼ばず、
+        // 認証失敗を理由に新規登録へ自動で切り替えない。
+        let result;
+        if (register) {
+            result = await apiRequest("/api/account/register", {
+                method:"POST", skipAuth:true,
+                body:JSON.stringify({name,security_key:enteredKey})
+            }, 20000);
+        } else {
+            result = await apiRequest("/api/account/login", {
+                method:"POST", skipAuth:true,
+                body:JSON.stringify({security_key:enteredKey})
+            }, 20000);
+        }
         if (epoch !== authEpoch) return;
 
         // 同じキーがすでに登録済みなら、新規登録を繰り返さずそのキーでログインを試す。
@@ -1368,7 +1449,10 @@ async function submitHazardPost(){
     if(!textValue){if(errorEl){errorEl.innerText="気づいたことを一言入力してください。";errorEl.classList.remove("hidden");}return;}
     if(!navigator.onLine){if(errorEl){errorEl.innerText="新しい記録の家族共有には通信が必要です。";errorEl.classList.remove("hidden");}return;}
     let latitude=null,longitude=null,locationLabel="";
-    if(mode==="area") locationLabel=document.getElementById("hazardAreaSelect")?.value||"本渡周辺";
+    if(mode==="area") {
+        locationLabel=normalizeLocationLabel(document.getElementById("hazardAreaSelect")?.value);
+        if(!locationLabel){if(errorEl){errorEl.innerText="地区を選んでください。";errorEl.classList.remove("hidden");}return;}
+    }
     if(mode==="map"){
         if(!Number.isFinite(hazardSelectedLat)||!Number.isFinite(hazardSelectedLon)){if(errorEl){errorEl.innerText="地図をタップして、覚えている場所を選んでください。";errorEl.classList.remove("hidden");}return;}
         latitude=hazardSelectedLat; longitude=hazardSelectedLon; locationLabel="地図で選んだ場所";
@@ -1380,9 +1464,21 @@ async function submitHazardPost(){
     clearHazardImage(); closeHazardPostModal(); triggerPushNotification("まちの記録を追加しました","家族の共有マップに反映しました。"); await pollHazard();
 }
 
+function normalizeLocationLabel(value) {
+    const text=String(value ?? "").trim();
+    if(!text)return "";
+    if(["null","undefined","none","nan","(null)","<null>"].includes(text.toLowerCase()))return "";
+    return text;
+}
+function parseCoordinate(value,min,max) {
+    if(value===null||value===undefined||value==="")return null;
+    const n=Number(value);
+    return Number.isFinite(n)&&n>=min&&n<=max?n:null;
+}
+
 function makeOfflinePlaceRecord(post) {
-    const lat = Number(post.latitude ?? post.lat);
-    const lon = Number(post.longitude ?? post.lon);
+    const lat = parseCoordinate(post.latitude ?? post.lat,-90,90);
+    const lon = parseCoordinate(post.longitude ?? post.lon,-180,180);
     return {
         id: String(post.id || ""),
         kind: normalizePlaceKind(post),
@@ -1390,9 +1486,9 @@ function makeOfflinePlaceRecord(post) {
         place_name: String(post.place_name || ""),
         text: String(post.text || ""),
         author: String(post.author || ""),
-        latitude: Number.isFinite(lat) ? lat : null,
-        longitude: Number.isFinite(lon) ? lon : null,
-        location_label: String(post.location_label || ""),
+        latitude: lat,
+        longitude: lon,
+        location_label: normalizeLocationLabel(post.location_label),
         created_at: String(post.created_at || ""),
         cached_offline: true
     };
@@ -1475,7 +1571,7 @@ async function renderHazardOverviewMap(posts=[]){
     hazardOverviewLayer.clearLayers();
     const points=[];
     (Array.isArray(posts)?posts:[]).filter(p=>hazardMatchesFilter(p)).forEach(post=>{
-        const lat=Number(post.latitude),lon=Number(post.longitude);if(!Number.isFinite(lat)||!Number.isFinite(lon))return;
+        const lat=parseCoordinate(post.latitude,-90,90),lon=parseCoordinate(post.longitude,-180,180);if(lat===null||lon===null)return;
         const type=placeDisplayType(post),meta=placeDisplayMeta(post),title=String(post.place_name||getPlaceCategoryLabel(type,post.category||""));
         const marker=L.marker([lat,lon],{icon:mapMarkerIcon(type)}).bindPopup(`<b>${escapeHtml(meta.label)}</b><br>${escapeHtml(title)}${post.text?`<br><span>${escapeHtml(String(post.text))}</span>`:""}`);marker.addTo(hazardOverviewLayer);points.push([lat,lon]);
     });
@@ -1493,11 +1589,11 @@ function renderHazardPosts(posts=appState.hazardPosts){
     container.innerHTML="";
     filtered.forEach(post=>{
         const type=placeDisplayType(post),meta=placeDisplayMeta(post),category=getPlaceCategoryLabel(type,String(post.category||"")),title=String(post.place_name||"").trim()||category;
-        const lat=Number(post.latitude),lon=Number(post.longitude),hasLocation=Number.isFinite(lat)&&Number.isFinite(lon),mapUrl=hasLocation?`https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lon}`)}`:"";
+        const lat=parseCoordinate(post.latitude,-90,90),lon=parseCoordinate(post.longitude,-180,180),hasLocation=lat!==null&&lon!==null,mapUrl=hasLocation?`https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lon}`)}`:"";
         const date=post.created_at?new Date(post.created_at).toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo"}):"";
         const card=document.createElement("article");card.className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm";
         const safeImage=String(post.image||"").startsWith("data:image/")?post.image:"";
-        card.innerHTML=`<div class="flex items-start justify-between gap-3"><div><span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-black ${type==="danger"?"bg-orange-100 text-orange-800":type==="child110"?"bg-blue-100 text-blue-800":"bg-emerald-100 text-emerald-800"}">${meta.icon} ${meta.label}</span><h4 class="font-black text-slate-800 mt-2">${escapeHtml(title)}</h4><p class="text-[10px] text-slate-400 mt-1">${escapeHtml(category)}</p></div><span class="text-[10px] text-slate-400">${escapeHtml(date)}</span></div>${safeImage?`<img src="${escapeHtml(safeImage)}" class="w-full h-36 object-cover rounded-xl mt-3" alt="記録した場所の写真">`:""}<p class="text-xs text-slate-700 leading-relaxed mt-3">${escapeHtml(String(post.text||""))}</p><div class="mt-3 flex flex-wrap items-center gap-2">${post.location_label?`<span class="text-[10px] bg-slate-50 border border-slate-200 rounded-full px-2 py-1">📍 ${escapeHtml(String(post.location_label))}</span>`:""}${mapUrl?`<a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="text-[10px] text-sky-700 font-black underline">地図で確認</a>`:""}</div>`;
+        card.innerHTML=`<div class="flex items-start justify-between gap-3"><div><span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-black ${type==="danger"?"bg-orange-100 text-orange-800":type==="child110"?"bg-blue-100 text-blue-800":"bg-emerald-100 text-emerald-800"}">${meta.icon} ${meta.label}</span><h4 class="font-black text-slate-800 mt-2">${escapeHtml(title)}</h4><p class="text-[10px] text-slate-400 mt-1">${escapeHtml(category)}</p></div><span class="text-[10px] text-slate-400">${escapeHtml(date)}</span></div>${safeImage?`<img src="${escapeHtml(safeImage)}" class="w-full h-36 object-cover rounded-xl mt-3" alt="記録した場所の写真">`:""}<p class="text-xs text-slate-700 leading-relaxed mt-3">${escapeHtml(String(post.text||""))}</p><div class="mt-3 flex flex-wrap items-center gap-2">${normalizeLocationLabel(post.location_label)?`<span class="text-[10px] bg-slate-50 border border-slate-200 rounded-full px-2 py-1">📍 ${escapeHtml(normalizeLocationLabel(post.location_label))}</span>`:""}${mapUrl?`<a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="text-[10px] text-sky-700 font-black underline">地図で確認</a>`:""}</div>`;
         container.appendChild(card);
     });
     renderHazardOverviewMap(normalized);
@@ -1773,7 +1869,7 @@ function saveWisdomBankEntry(entry) {
             savedAt:entry.savedAt || new Date().toISOString()};
         const found = list.findIndex(e=>e.id===record.id);
         if (found>=0) list[found]=record; else list.push(record);
-        if (!storageWrite(key,JSON.stringify(list))) throw new Error("StorageUnavailable");
+        if (!durableStorageWrite(key,JSON.stringify(list))) throw new Error("StorageUnavailable");
         updateWisdomBankCount();
         return true;
     } catch {
@@ -1784,13 +1880,26 @@ function saveWisdomBankEntry(entry) {
 
 
 const TOMORROW_PLAN_DRAFT_KEY = "otenkiTomorrowPlanDraft";
-let tomorrowPlanState = { step:1, weather:null, items:[], leaveChoice:"", leaveNote:"", cautions:[], cautionNote:"", consultChoice:"", familyDecision:"" };
+let tomorrowPlanState = { step:1, weather:null, items:[], customItems:[], leaveChoice:"", leaveNote:"", cautions:[], cautionNote:"", consultChoice:"", familyDecision:"" };
 const TOMORROW_ITEM_LIBRARY = [
- {id:"umbrella",icon:"☂️",label:"傘"},{id:"raincoat",icon:"🧥",label:"レインコート"},{id:"towel",icon:"🟦",label:"タオル"},{id:"water",icon:"🥤",label:"水筒"},{id:"hat",icon:"🧢",label:"帽子"},{id:"light",icon:"🔦",label:"ライト"},{id:"warm",icon:"🧣",label:"防寒具"},{id:"none",icon:"👌",label:"特になし"},{id:"unknown",icon:"❓",label:"まだ分からない"}
+ {id:"umbrella",icon:"☂️",label:"傘"},
+ {id:"raincoat",icon:"🧥",label:"レインコート"},
+ {id:"towel",icon:"🟦",label:"タオル"},
+ {id:"water",icon:"🥤",label:"水筒"},
+ {id:"hat",icon:"🧢",label:"帽子"},
+ {id:"light",icon:"🔦",label:"ライト"},
+ {id:"warm",icon:"🧣",label:"防寒具"},
+ {id:"boots",icon:"🥾",label:"長ぐつ"},
+ {id:"socks",icon:"🧦",label:"替えの靴下"},
+ {id:"tissue",icon:"🧻",label:"ハンカチ・ティッシュ"},
+ {id:"sunscreen",icon:"🧴",label:"日焼け対策"},
+ {id:"gloves",icon:"🧤",label:"手袋"},
+ {id:"none",icon:"👌",label:"特になし"},
+ {id:"unknown",icon:"❓",label:"まだ分からない"}
 ];
 const TOMORROW_TIME_OPTIONS = [["usual","いつも通り","学校や家族の決まりどおり"],["early5","5分くらい早く","少し余裕を持つ"],["early10","10分くらい早く","雨や風が強い時に余裕を持つ"],["family","家族と相談して決める","送迎や予定変更も相談"],["unknown","まだ分からない","今は決めず相談する"]];
 function resetTomorrowPlanState() {
-    tomorrowPlanState = {id:newLocalId(),step:1,weather:null,items:[],leaveChoice:"",leaveNote:"",
+    tomorrowPlanState = {id:newLocalId(),step:1,weather:null,items:[],customItems:[],leaveChoice:"",leaveNote:"",
         cautions:[],cautionNote:"",consultChoice:"",familyDecision:"",saved:false,forecastDate:tomorrowDate()};
 }
 function saveTomorrowPlanDraft(capture = true) {
@@ -1801,20 +1910,21 @@ function saveTomorrowPlanDraft(capture = true) {
             if (el) tomorrowPlanState[key]=el.value.trim();
         });
     }
-    const ok=storageWrite(accountStorageKey("draft"),JSON.stringify({...tomorrowPlanState,ownerId:appState.accountId}));
+    const ok=durableStorageWrite(accountStorageKey("draft"),JSON.stringify({...tomorrowPlanState,ownerId:appState.accountId}));
     const status=document.getElementById("tomorrowDraftStatus");
     if(status)status.textContent=ok?"下書きをこの端末に保存しました":"下書きを保存できません。この画面を閉じずに保存設定を確認してください。";
     return ok;
 }
 function loadTomorrowPlanDraft() {
-    const raw = storageRead(accountStorageKey("draft"));
-    if (!raw) return;
+    const key = accountStorageKey("draft");
     try {
-        const p=JSON.parse(raw);
+        const stored = durableJsonRead(key, value => value && typeof value === "object" && !Array.isArray(value));
+        const p = stored.value;
+        if (!p) return;
         if (!p || typeof p!=="object" || (p.ownerId && p.ownerId!==appState.accountId)) return;
         tomorrowPlanState={...tomorrowPlanState,...p,
             step:Math.min(5,Math.max(1,Number(p.step)||1)),
-            items:Array.isArray(p.items)?p.items:[],cautions:Array.isArray(p.cautions)?p.cautions:[]};
+            items:Array.isArray(p.items)?p.items:[],customItems:Array.isArray(p.customItems)?p.customItems.filter(x=>x&&typeof x.id==="string"&&typeof x.label==="string"):[],cautions:Array.isArray(p.cautions)?p.cautions:[]};
         if (p.forecastDate !== tomorrowDate()) {
             tomorrowPlanState.step=1;
             tomorrowPlanState.weather=null;
@@ -1831,7 +1941,7 @@ function loadExistingTomorrowPlanForDate() {
         const entry=[...own].reverse().find(e=>e?.type==="tomorrowPlan"&&e.targetDate===date&&!e.reflection);
         if(!entry)return false;
         tomorrowPlanState={...tomorrowPlanState,id:entry.id||newLocalId(),step:1,weather:entry.weather||null,
-            items:Array.isArray(entry.selectedItems)?[...entry.selectedItems]:[],leaveChoice:entry.leaveChoice||"",leaveNote:entry.leaveNote||"",
+            items:Array.isArray(entry.selectedItems)?[...entry.selectedItems]:[],customItems:Array.isArray(entry.customItems)?entry.customItems.filter(x=>x&&typeof x.id==="string"&&typeof x.label==="string"):[],leaveChoice:entry.leaveChoice||"",leaveNote:entry.leaveNote||"",
             cautions:Array.isArray(entry.cautions)?[...entry.cautions]:[],cautionNote:entry.cautionNote||"",
             consultChoice:entry.familyDecision?"decided":"pending",familyDecision:entry.familyDecision||"",saved:false,forecastDate:date};
         return true;
@@ -1839,7 +1949,8 @@ function loadExistingTomorrowPlanForDate() {
 }
 function openTomorrowPlan() {
     resetTomorrowPlanState();
-    const hasDraft=!!storageRead(accountStorageKey("draft"));
+    const draftKey=accountStorageKey("draft");
+    const hasDraft=durableStorageRead(draftKey).value!==null;
     if(hasDraft) loadTomorrowPlanDraft(); else loadExistingTomorrowPlanForDate();
     document.getElementById("tomorrowPlanSaveMessage")?.classList.add("hidden");
     openScreen("tomorrow-plan");
@@ -1884,14 +1995,48 @@ function renderTomorrowWeatherCard() {
     show("tomorrowPlanWind",`風 ${fmt(w.wind,false)}m/s`);
     show("tomorrowPlanWeatherAdvice",`${w.forecastDate} の予報・${w.cached?"保存済み":"取得"} ${formatSavedTime(w.fetchedAt)}。予報は変わるので、出かける前にも家族と確認しよう。`);
 }
-function recommendedTomorrowItems(){const f=tomorrowWeatherFlags(),x=[];if(f.rain)x.push("umbrella","towel");if(f.rain&&f.windy)x.push("raincoat");if(f.hot)x.push("water","hat");if(f.snow)x.push("warm");return[...new Set(x)]}
+function recommendedTomorrowItems(){const f=tomorrowWeatherFlags(),x=[];if(f.rain)x.push("umbrella","towel","boots","socks");if(f.rain&&f.windy)x.push("raincoat");if(f.hot)x.push("water","hat","sunscreen");if(f.snow)x.push("warm","gloves");return[...new Set(x)]}
 function toggleTomorrowItem(id) {
     let set=new Set(tomorrowPlanState.items);
     if(["none","unknown"].includes(id))set=new Set(set.has(id)?[]:[id]);
     else {set.delete("none");set.delete("unknown");set.has(id)?set.delete(id):set.add(id);}
     tomorrowPlanState.items=[...set];saveTomorrowPlanDraft();renderTomorrowItemChoices();
 }
-function renderTomorrowItemChoices(){const c=document.getElementById("tomorrowPlanItemChoices");if(!c)return;const s=new Set(tomorrowPlanState.items||[]),r=new Set(recommendedTomorrowItems());c.innerHTML=TOMORROW_ITEM_LIBRARY.map(i=>`<button onclick="toggleTomorrowItem('${i.id}')" class="tomorrow-choice-card relative rounded-2xl border p-4 sm:p-5 text-left ${s.has(i.id)?"choice-selected":"border-slate-200 bg-white"}" aria-pressed="${s.has(i.id)}">${r.has(i.id)?'<span class="absolute right-2 top-2 text-[9px] bg-amber-100 text-amber-800 rounded-full px-2 py-0.5 font-black">天気から候補</span>':""}<div class="text-2xl">${i.id==="towel"?PREPARATION_ITEMS.towel.iconHtml:i.icon}</div><p class="text-sm font-black mt-2">${i.label}</p></button>`).join("");}
+function addTomorrowCustomItem() {
+    const input=document.getElementById("tomorrowCustomItemInput");
+    const label=String(input?.value||"").trim().replace(/\s+/g," ").slice(0,30);
+    if(!label){ input?.focus(); return; }
+    const existing=[...TOMORROW_ITEM_LIBRARY,...(tomorrowPlanState.customItems||[])].some(x=>String(x.label||"").toLocaleLowerCase("ja")===label.toLocaleLowerCase("ja"));
+    if(existing){
+        const hint=document.getElementById("tomorrowCustomItemHint");
+        if(hint)hint.textContent="同じ名前の持ち物があります。上のボタンから選んでね。";
+        input?.focus(); return;
+    }
+    if((tomorrowPlanState.customItems||[]).length>=10){
+        const hint=document.getElementById("tomorrowCustomItemHint");
+        if(hint)hint.textContent="自分で追加できる持ち物は10個までです。";
+        return;
+    }
+    const item={id:`custom_${newLocalId().replace(/[^a-zA-Z0-9_-]/g,"")}`,label};
+    tomorrowPlanState.customItems=[...(tomorrowPlanState.customItems||[]),item];
+    tomorrowPlanState.items=[...new Set([...(tomorrowPlanState.items||[]).filter(x=>!["none","unknown"].includes(x)),item.id])];
+    if(input)input.value="";
+    const hint=document.getElementById("tomorrowCustomItemHint");
+    if(hint)hint.textContent="追加した持ち物も下書きと『明日のそなえ』に保存されます。";
+    saveTomorrowPlanDraft(); renderTomorrowItemChoices(); input?.focus();
+}
+function removeTomorrowCustomItem(id) {
+    tomorrowPlanState.customItems=(tomorrowPlanState.customItems||[]).filter(x=>x.id!==id);
+    tomorrowPlanState.items=(tomorrowPlanState.items||[]).filter(x=>x!==id);
+    saveTomorrowPlanDraft(); renderTomorrowItemChoices();
+}
+function renderTomorrowItemChoices(){
+    const c=document.getElementById("tomorrowPlanItemChoices");if(!c)return;
+    const selected=new Set(tomorrowPlanState.items||[]),recommended=new Set(recommendedTomorrowItems());
+    const base=TOMORROW_ITEM_LIBRARY.map(i=>`<button type="button" onclick="toggleTomorrowItem('${i.id}')" class="tomorrow-choice-card relative rounded-2xl border p-4 sm:p-5 text-left ${selected.has(i.id)?"choice-selected":"border-slate-200 bg-white"}" aria-pressed="${selected.has(i.id)}">${recommended.has(i.id)?'<span class="absolute right-2 top-2 text-[9px] bg-amber-100 text-amber-800 rounded-full px-2 py-0.5 font-black">天気から候補</span>':""}<div class="text-2xl">${i.id==="towel"?PREPARATION_ITEMS.towel.iconHtml:i.icon}</div><p class="text-sm font-black mt-2">${escapeHtml(i.label)}</p></button>`).join("");
+    const custom=(tomorrowPlanState.customItems||[]).map(i=>`<div class="relative"><button type="button" onclick="toggleTomorrowItem('${i.id}')" class="tomorrow-choice-card w-full rounded-2xl border p-4 sm:p-5 pr-10 text-left ${selected.has(i.id)?"choice-selected":"border-slate-200 bg-white"}" aria-pressed="${selected.has(i.id)}"><div class="text-2xl">🎒</div><p class="text-sm font-black mt-2">${escapeHtml(i.label)}</p></button><button type="button" onclick="event.stopPropagation();removeTomorrowCustomItem('${i.id}')" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-100 text-slate-500 text-xs font-black" aria-label="${escapeHtml(i.label)}を削除">×</button></div>`).join("");
+    c.innerHTML=base+custom;
+}
 function chooseTomorrowTime(id){tomorrowPlanState.leaveChoice=id;saveTomorrowPlanDraft();renderTomorrowTimeChoices();}
 function renderTomorrowTimeChoices(){const c=document.getElementById("tomorrowPlanTimeChoices");if(!c)return;c.innerHTML=TOMORROW_TIME_OPTIONS.map(([id,l,n])=>`<button onclick="chooseTomorrowTime('${id}')" class="tomorrow-choice-card rounded-2xl border p-4 sm:p-5 text-left ${tomorrowPlanState.leaveChoice===id?"choice-selected":"border-slate-200 bg-white"}" aria-pressed="${tomorrowPlanState.leaveChoice===id}"><p class="font-black">${escapeHtml(l)}</p><p class="text-[11px] text-slate-500 mt-1">${escapeHtml(n)}</p></button>`).join("");}
 function cautionLibraryForTomorrow(){const f=tomorrowWeatherFlags(),x=[["unknown","❓","まだ分からないので家族と相談する"],["route","👀","いつもの通学路の注意点を家族と確認"],["traffic","🚗","車・自転車・見通しに気をつける"],["adult","🧑","困ったら家族・先生・頼れる大人に相談"]];if(f.rain)x.unshift(["wet","☔","すべりやすい所・水たまりに注意"]);if(f.windy)x.unshift(["wind","💨","看板・木の枝・飛ばされる物から離れる"]);if(f.thunder)x.unshift(["thunder","⛈️","雷が近づいたら丈夫な建物へ移る"]);if(f.hot)x.unshift(["heat","🥵","水分をとって、無理せず休む"]);return x;}
@@ -1900,7 +2045,8 @@ function renderTomorrowCautionChoices(){const c=document.getElementById("tomorro
 function chooseTomorrowConsult(id){tomorrowPlanState.consultChoice=id;saveTomorrowPlanDraft();renderTomorrowConsultChoices();renderTomorrowPlanSummary();}
 function renderTomorrowConsultChoices(){const c=document.getElementById("tomorrowPlanConsultChoices");if(!c)return;const o=[["decided","✅ 自分で考えて、家族とも確認できた"],["consult","👨‍👩‍👧‍👦 家族と相談中（下書き保存）"],["pending","❓ まだ決めない・相談待ち"]];c.innerHTML=o.map(([id,l])=>`<button onclick="chooseTomorrowConsult('${id}')" class="tomorrow-choice-card rounded-2xl border p-4 sm:p-5 text-left font-black ${tomorrowPlanState.consultChoice===id?"rule-choice-selected":"border-slate-200 bg-white"}" aria-pressed="${tomorrowPlanState.consultChoice===id}">${l}</button>`).join("");document.getElementById("tomorrowPlanConsultBox")?.classList.toggle("hidden",!["consult","decided"].includes(tomorrowPlanState.consultChoice));}
 function tomorrowItemLabels(ids) {
-    const map=Object.fromEntries(TOMORROW_ITEM_LIBRARY.map(x=>[x.id,x.label]));
+    const all=[...TOMORROW_ITEM_LIBRARY,...(tomorrowPlanState.customItems||[])];
+    const map=Object.fromEntries(all.map(x=>[x.id,x.label]));
     return(ids||[]).map(id=>map[id]||PREPARATION_ITEMS[id]?.label||id);
 }
 function tomorrowTimeLabel(id){const m=TOMORROW_TIME_OPTIONS.find(x=>x[0]===id);return m?m[1]:"まだ決めていない"}
@@ -1940,12 +2086,12 @@ function saveTomorrowPlan() {
     if(!p.familyDecision.trim()) {planMessage("家族と確認して決めたことを、一言書いてから保存しよう。",false);return;}
     const flags=tomorrowWeatherFlags(),category=flags.thunder?"雷":flags.snow?"雪":flags.rain&&flags.windy?"雨と強風":flags.rain?"雨":flags.hot?"暑い日":flags.windy?"強風":"ふだん";
     const ok=saveWisdomBankEntry({id:p.id,type:"tomorrowPlan",status:"planned",targetDate:p.forecastDate||tomorrowDate(),category,weather:p.weather,
-        selectedItems:[...p.items],leaveChoice:p.leaveChoice,leaveNote:p.leaveNote,
+        selectedItems:[...p.items],customItems:[...(p.customItems||[])],leaveChoice:p.leaveChoice,leaveNote:p.leaveNote,
         cautions:[...p.cautions],cautionNote:p.cautionNote,familyDecision:p.familyDecision,
         summary:{items:tomorrowItemLabels(p.items),time:p.leaveNote||tomorrowTimeLabel(p.leaveChoice),
         cautions:[...tomorrowCautionLabels(p.cautions),p.cautionNote].filter(Boolean)}});
     if(!ok)return;
-    p.saved=true;storageDelete(accountStorageKey("draft"));
+    p.saved=true;durableStorageDelete(accountStorageKey("draft"));
     updateWisdomBankCount();
     planMessage("明日のそなえを保存しました。明日、実際どうだったか振り返ると『知恵』になります。",true);
 }
@@ -2080,6 +2226,7 @@ function reuseWisdomEntry(id) {
     if(!entry)return;
     resetTomorrowPlanState();
     tomorrowPlanState.items=(entry.selectedItems||[]).map(x=>({flashlight:"light",warmClothes:"warm"}[x]||x));
+    tomorrowPlanState.customItems=Array.isArray(entry.customItems)?entry.customItems.filter(x=>x&&typeof x.id==="string"&&typeof x.label==="string"):[];
     tomorrowPlanState.leaveChoice=entry.leaveChoice||"";tomorrowPlanState.leaveNote=entry.leaveNote||"";
     tomorrowPlanState.cautions=Array.isArray(entry.cautions)?[...entry.cautions]:[];
     tomorrowPlanState.cautionNote=entry.cautionNote||"";
@@ -2186,7 +2333,7 @@ function renderHomeRecentPlace() {
         return;
     }
     const meta = placeDisplayMeta(post);
-    const title = String(post.place_name || post.location_label || getPlaceCategoryLabel(placeDisplayType(post), post.category || "") || "まちの記録");
+    const title = String(post.place_name || normalizeLocationLabel(post.location_label) || getPlaceCategoryLabel(placeDisplayType(post), post.category || "") || "まちの記録");
     const text = String(post.text || "");
     box.innerHTML = `<div class="home-map-placeholder">${meta.icon}</div><div><b>${escapeHtml(title)}</b><p><span>${meta.label}</span>${text ? ` ・ ${escapeHtml(text)}` : ""}</p></div>`;
 }
@@ -3415,11 +3562,11 @@ function offlinePlaceCardHtml(place) {
     const isHelp = place.kind === "help";
     const category = getPlaceCategoryLabel(isHelp ? "help" : "danger", String(place.category || ""));
     const title = String(place.place_name || "").trim() || category;
-    const lat = Number(place.latitude);
-    const lon = Number(place.longitude);
-    const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lon);
+    const lat = parseCoordinate(place.latitude,-90,90);
+    const lon = parseCoordinate(place.longitude,-180,180);
+    const hasCoordinates = lat !== null && lon !== null;
     const mapUrl = hasCoordinates ? `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lon}`)}` : "";
-    const location = String(place.location_label || "").trim();
+    const location = normalizeLocationLabel(place.location_label);
 
     return `
         <div class="bg-white border ${isHelp ? "border-emerald-200" : "border-orange-200"} rounded-2xl p-3">
@@ -3488,7 +3635,7 @@ function renderOfflineKit() {
 }
 
 function openLastSavedOfflineInfo() {
-    const key = storageRead("otenkiLastOfflineProfileKey");
+    const key = durableStorageRead("otenkiLastOfflineProfileKey").value;
     if (!key || !storageRead(key)) {
         alert("この端末には、まだ安心メモが保存されていません。");
         return;
@@ -3683,8 +3830,19 @@ document.addEventListener("DOMContentLoaded", () => {
     setPlaceKind("danger"); updateQuizModeButtons();
     renderFamilyRuleScenarioGrid(); renderSavedFamilyRules(); hydrateOfflineForm(); renderOfflineKit();
     if (appState.accountId && appState.securityKey) {
-        updateUserHeader(); renderFriends(); renderFriendRequests(); openScreen("dashboard");
-        initJSTBackgroundMonitors(); void restoreSavedLogin();
+        updateUserHeader(); renderFriends(); renderFriendRequests();
+        if (navigator.onLine) {
+            openScreen("login");
+            setLoginButtonsDisabled(true);
+            showLoginError("保存したログイン情報を確認しています…");
+            void restoreSavedLogin().finally(()=>{
+                setLoginButtonsDisabled(false);
+                if(appState.accountId) hideLoginError();
+            });
+        } else {
+            openScreen("dashboard");
+        }
+        initJSTBackgroundMonitors();
     } else openScreen("login");
     // 必ず画面・入力イベントを先に準備。以降の通信は失敗してもログインを妨げない。
     void registerPushServiceWorker();
@@ -3693,6 +3851,28 @@ document.addEventListener("DOMContentLoaded", () => {
     ["tomorrowPlanTimeNote","tomorrowPlanCautionNote","tomorrowPlanFamilyDecision"].forEach(id=>{
         document.getElementById(id)?.addEventListener("input",saveTomorrowPlanDraft);
     });
+    document.getElementById("tomorrowCustomItemInput")?.addEventListener("keydown",event=>{
+        if(event.key==="Enter"&&!event.isComposing){event.preventDefault();addTomorrowCustomItem();}
+    });
+});
+
+function persistBeforeSuspend() {
+    // ブラウザ/PWAをログアウトせず閉じても、現在のアカウントと下書きを先に同期する。
+    // すべて同期保存なので、終了直前でもネット通信を待たない。
+    if (!appState.accountId || !appState.securityKey) return;
+    try { saveAppState(); } catch {}
+    try { if (!tomorrowPlanState.saved) saveTomorrowPlanDraft(true); } catch {}
+}
+
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") persistBeforeSuspend();
+});
+window.addEventListener("pagehide", persistBeforeSuspend);
+
+window.addEventListener("pageshow", event => {
+    if (event.persisted && appState.accountId && appState.securityKey) {
+        void restoreSavedLogin();
+    }
 });
 
 
@@ -3701,11 +3881,17 @@ function accountStorageKey(kind) {
     return `otenki:${API_BASE_URL}:${id}:${kind}`;
 }
 function readSavedArray(key) {
-    const raw=storageRead(key);
-    if(!raw)return[];
-    const value=JSON.parse(raw);
-    if(!Array.isArray(value))throw new Error("InvalidSavedArray");
-    return value;
+    // アカウント別データは本体が欠落・破損しても予備から復元する。
+    // 旧共有キーは従来どおり読める。
+    if (key === "otenkiWisdomBank") {
+        const raw=storageRead(key);
+        if(!raw)return[];
+        const value=JSON.parse(raw);
+        if(!Array.isArray(value))throw new Error("InvalidSavedArray");
+        return value;
+    }
+    const stored = durableJsonRead(key, Array.isArray);
+    return stored.value || [];
 }
 function todayDate() {
     return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo"}).format(new Date());
