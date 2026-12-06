@@ -1,0 +1,13 @@
+{
+  "dataset": "hondo-minami-child110",
+  "version": "2026-11-19-official-names-not-available",
+  "scope": "本渡南地区：指定先・位置・公開許可を確認できた子ども110番の家のみ",
+  "seed_rule": "所在地や看板の推測だけでは登録せず、現在の指定確認と正確な入口位置、公開許可の根拠をそろえた地点だけ初期表示する。個人宅は必ず公開許可を得る。",
+  "record_count": 0,
+  "places": [],
+  "audit_summary": "本渡南小学校と地区振興会の公開記事から協力制度は確認。最新の指定先リスト、入口の位置、公開同意は確認できず、登録0件。店舗を推測で指定しない。",
+  "reference_sources": [
+    "https://es.higo.ed.jp/hondom/blogs/blog_entries/year_month/39/year_month:2024-05?frame_id=83",
+    "https://hp.amakusa-web.jp/a0471/Oshirase/Pub/Shosai.aspx?AUNo=3713&OsNo=4&Pg=1&St=1"
+  ]
+}

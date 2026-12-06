@@ -24,7 +24,7 @@ from seed_catalog import (load_verified_seed_posts, load_verified_child110_posts
                           load_initial_places, load_catalog_safely)
 
 BASE_DIR = Path(__file__).resolve().parent
-APP_VERSION = "20261130-initial-places-audit2"
+APP_VERSION = "20261206-legacy-hazard-sort1"
 try:
     from dotenv import load_dotenv
     load_dotenv(BASE_DIR / ".env", override=False)
@@ -1959,12 +1959,11 @@ def get_hazards(
     posts.extend(dict(item) for item in VERIFIED_SEED_POSTS)
     posts.extend(dict(item) for item in VERIFIED_CHILD110_SEED_POSTS)
 
+    # 旧データの投稿日時に null や数値が混在しても、地図API全体を停止させない。
+    # 正常な日時文字列の並び順は従来どおり。日時不明は末尾に並べる。
+    # 保存済み投稿そのものは変更せず、初期地点は全アカウントに返す。
     posts.sort(
-        key=lambda x:
-            x.get(
-                "created_at",
-                ""
-            ),
+        key=lambda x: x["created_at"] if isinstance(x.get("created_at"), str) else "",
         reverse=True
     )
 
