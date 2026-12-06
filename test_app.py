@@ -121,6 +121,8 @@ class APITests(unittest.TestCase):
         self.assertEqual(r.status_code,200)
         self.assertEqual(r.headers.get("Cache-Control"),"no-store")
         self.assertEqual(r.get_json()["app"],"otenki")
+        self.assertEqual(r.get_json()["initial_places_count"],12)
+        self.assertTrue(r.get_json()["seed_catalogs_ok"])
     def test_family_map_privacy_and_disconnect(self):
         a=self.register("alpha_key","A");b=self.register("beta_key","B");c=self.register("charlie_key","C")
         search=self.req("/api/users/search?q=B",key="alpha_key").get_json()
@@ -131,10 +133,27 @@ class APITests(unittest.TestCase):
         for kind in ["danger","help"]:
             body={"kind":kind,"text":"試験場所","place_name":"試験","latitude":32.4,"longitude":130.1}
             self.assertEqual(self.req("/api/hazards","POST",body,"alpha_key").status_code,200)
-        self.assertEqual(len(self.req("/api/hazards",key="beta_key").get_json()["posts"]),2)
-        self.assertEqual(self.req("/api/hazards",key="charlie_key").get_json()["posts"],[])
+        self.assertEqual(len([p for p in self.req("/api/hazards",key="beta_key").get_json()["posts"] if not p.get("system_seed")]),2)
+        self.assertEqual([p for p in self.req("/api/hazards",key="charlie_key").get_json()["posts"] if not p.get("system_seed")],[])
         self.assertEqual(self.req("/api/friends/"+b["id"],"DELETE",key="alpha_key").status_code,200)
-        self.assertEqual(self.req("/api/hazards",key="beta_key").get_json()["posts"],[])
+        self.assertEqual([p for p in self.req("/api/hazards",key="beta_key").get_json()["posts"] if not p.get("system_seed")],[])
+    def test_hondo_initial_places_shared_read_only(self):
+        self.register("seed-alpha", "A")
+        self.register("seed-beta", "B")
+        before = self.mod.load_data()
+        before_bytes = Path(self.mod.DATA_FILE).read_bytes()
+        self.assertEqual(self.req("/api/hazards").status_code,401)
+        for key in ("seed-alpha", "seed-beta", "seed-alpha"):
+            posts = self.req("/api/hazards", key=key).get_json()["posts"]
+            self.assertEqual(len(posts), 12)
+            self.assertEqual(len({p["id"] for p in posts}), 12)
+            self.assertEqual(sum(p["kind"] == "help" for p in posts), 7)
+            self.assertEqual(sum(p["kind"] == "danger" for p in posts), 5)
+            self.assertTrue(all(p["system_seed"] for p in posts))
+        self.assertEqual(self.req("/api/hazards/" + posts[0]["id"], "DELETE", key="seed-alpha").status_code, 404)
+        self.assertEqual(self.mod.load_data(), before)
+        self.assertEqual(Path(self.mod.DATA_FILE).read_bytes(), before_bytes)
+
     def test_reject_and_cancel_requests(self):
         a=self.register("alpha","A");b=self.register("beta","B")
         r=self.req("/api/friends/request","POST",{"user_id":b["id"]},"alpha")

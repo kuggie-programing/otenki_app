@@ -20,9 +20,11 @@ from urllib.parse import urlparse
 from collections import deque
 from pathlib import Path
 from app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path, merge_append_only_users
+from seed_catalog import (load_verified_seed_posts, load_verified_child110_posts,
+                          load_initial_places, load_catalog_safely)
 
 BASE_DIR = Path(__file__).resolve().parent
-APP_VERSION = "20261006-final-audited1"
+APP_VERSION = "20261130-initial-places-audit2"
 try:
     from dotenv import load_dotenv
     load_dotenv(BASE_DIR / ".env", override=False)
@@ -123,6 +125,15 @@ def resolve_runtime_data_file() -> str:
 
     return str(resolve_data_path(BASE_DIR, ""))
 
+
+# 地域で共有する初期ピン。一般投稿・家族の記録・DBには書き込まない。
+# 全地点の位置が裏付けられるまで、未確定は表示しない。
+VERIFIED_SEED_POSTS, DANGER_CATALOG_OK = load_catalog_safely(
+    load_verified_seed_posts, BASE_DIR / "hondo_danger_seed.json", app.logger)
+VERIFIED_CHILD110_SEED_POSTS, CHILD110_CATALOG_OK = load_catalog_safely(
+    load_verified_child110_posts, BASE_DIR / "hondo_child110_seed.json", app.logger)
+HONDO_INITIAL_POSTS, INITIAL_CATALOG_OK = load_catalog_safely(
+    load_initial_places, BASE_DIR / "hondo_initial_places.json", app.logger)
 
 DATA_FILE = resolve_runtime_data_file()
 
@@ -597,7 +608,9 @@ def health():
     data = load_data()
     return jsonify({"ok": True, "app": "otenki", "version": APP_VERSION,
                     "has_accounts": bool(data["users"]),
-                    "persistent_storage": bool(PERSISTENT_STORAGE_OK)})
+                    "persistent_storage": bool(PERSISTENT_STORAGE_OK),
+                    "initial_places_count": len(HONDO_INITIAL_POSTS),
+                    "seed_catalogs_ok": all((DANGER_CATALOG_OK, CHILD110_CATALOG_OK, INITIAL_CATALOG_OK))})
 
 
 # =========================================================
@@ -1941,6 +1954,11 @@ def get_hazards(
             item
         )
 
+    # 初期地点はログインしたユーザーに共通の読み取り専用データとして合成。
+    # 危険・子ども110番の指定を取り違えず、既存投稿はそのまま。
+    posts.extend(dict(item) for item in VERIFIED_SEED_POSTS)
+    posts.extend(dict(item) for item in VERIFIED_CHILD110_SEED_POSTS)
+
     posts.sort(
         key=lambda x:
             x.get(
@@ -1949,6 +1967,10 @@ def get_hazards(
             ),
         reverse=True
     )
+
+    # Keep the previous order (including the home screen's latest personal record).
+    # Append new shared reference places once per response, never to the data file.
+    posts.extend(dict(item) for item in HONDO_INITIAL_POSTS)
 
     return jsonify({
         "ok":
