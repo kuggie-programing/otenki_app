@@ -303,6 +303,11 @@
         .home-reflection-card .home-section-icon { background:#ffffffb8; }
         .reflection-result-btn { transition:.16s ease; }
         .reflection-result-btn.reflection-selected { border-color:#14b8a6 !important; background:#ecfdf5 !important; color:#115e59 !important; box-shadow:0 0 0 2px rgba(20,184,166,.08); }
+        /* 任意の地域情報提供：既存カード・認証・記録処理には影響させない */
+        body.auth-locked .community-report { display:none !important; }
+        .community-report-link { display:inline-flex; align-items:center; justify-content:center; min-height:44px; max-width:100%; padding:.65rem 1rem; border-radius:.85rem; background:#e0f2fe; color:#075985; font-size:.84rem; font-weight:800; text-decoration:none; text-align:center; }
+        .community-report-link:hover { background:#bae6fd; }
+        .community-report-link:focus-visible { outline:3px solid #0369a1; outline-offset:3px; }
 </style>
 <script defer src="/api-config.js?v=20260928-camp1"></script><script defer src="/main.js?v=20261006-accountsafe2"></script></head>
 <body class="app-version-concept2 auth-locked">
@@ -427,6 +432,15 @@
         <button class="home-quiz-action" type="button" onclick="openRandomQuizScreen()">1問やってみる →</button>
     </section>
     </div>
+
+    <!-- COMMUNITY_REPORT_HOME_START -->
+    <section class="home-flow-section community-report" aria-label="地域の防災情報提供">
+        <div class="home-section-heading"><div><span class="home-section-kicker">みんなの気づきを地域の備えに</span><h3>みんなで育てる防災マップ</h3></div><span class="home-section-icon" aria-hidden="true">📍</span></div>
+        <p class="text-xs text-slate-700 mt-2">まちの危ない場所や安全な場所に気づいたら、教えてね。運営が確認し、必要な情報を地図に追加します。</p>
+        <div class="mt-3"><a class="community-report-link" href="https://forms.gle/QDCkbt51Eynv7v717" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">防災情報を提供する ↗</a></div>
+        <p class="text-[11px] text-slate-500 mt-2">回答は自由です。Googleフォームを別のタブで開きます。本名・自宅の住所・パスワードなどの個人情報は書かないでね。</p>
+    </section>
+    <!-- COMMUNITY_REPORT_HOME_END -->
 
     <div class="dashboard-hidden-compat" aria-hidden="true">
         <span id="networkStatusText"></span><span id="pushPermissionStatus"></span><span id="globalConnectionStatus"></span>
@@ -741,6 +755,15 @@
 
         <div class="mt-6 flex items-center justify-between gap-3"><h3 class="font-black text-slate-800">最近の記録</h3><span class="text-[10px] text-slate-400" id="hazardSyncStatus">同期中...</span></div>
         <div class="space-y-3 mt-3" id="hazardPostList"></div>
+
+        <!-- COMMUNITY_REPORT_MAP_START -->
+        <section class="community-report mt-7 bg-sky-50 border border-sky-200 rounded-3xl p-5" aria-label="地域の防災情報提供">
+            <h3 class="font-black text-slate-800">📍 みんなで育てる防災マップ</h3>
+            <p class="text-xs text-slate-700 mt-2">自分の記録とは別に、地域のみんなに役立ちそうな情報を教えてね。運営が確認してから地図に追加します。</p>
+            <div class="mt-3"><a class="community-report-link" href="https://forms.gle/QDCkbt51Eynv7v717" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">防災情報を提供する ↗</a></div>
+            <p class="text-[11px] text-slate-500 mt-2">回答は自由です。危険な場所へ行かず、安全な場所から。本名・自宅の住所・パスワードなどの個人情報は書かないでね。Googleフォームを別のタブで開きます。</p>
+        </section>
+        <!-- COMMUNITY_REPORT_MAP_END -->
 
         <div class="mt-7 bg-emerald-50/70 border border-emerald-200 rounded-3xl p-5">
             <div class="flex items-center justify-between gap-3"><div><p class="text-xs font-black text-emerald-700">家族だけで共有</p><h3 class="font-black text-slate-800 mt-1">家族のマップを一緒に育てる</h3></div><button class="bg-emerald-600 text-white rounded-xl px-3 py-2 text-xs font-black" onclick="openFriendModal()">＋ 家族を追加</button></div>

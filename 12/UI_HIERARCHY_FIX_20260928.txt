@@ -1,0 +1,10 @@
+UI hierarchy adjustment 2026-09-28
+
+- Home screen visual hierarchy strengthened.
+  Primary: あした、どうする？
+  Secondary/core: 振り返り（表示時）・きょうの気づき
+  Supporting: 知恵貯金
+  Compact support: 家族で決めたこと・クイズ
+- Wisdom count typography fixed so the number is large and the unit 「こ」 is small.
+- Existing map/auth/quiz/data behavior is unchanged.
+- Service worker cache version bumped to 20260928-hierarchy1.

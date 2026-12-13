@@ -24,7 +24,7 @@ from seed_catalog import (load_verified_seed_posts, load_verified_child110_posts
                           load_initial_places, load_catalog_safely)
 
 BASE_DIR = Path(__file__).resolve().parent
-APP_VERSION = "20261206-legacy-hazard-sort1"
+APP_VERSION = "20261212-community-form1"
 try:
     from dotenv import load_dotenv
     load_dotenv(BASE_DIR / ".env", override=False)
