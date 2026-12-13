@@ -14,9 +14,9 @@ class InitialPlacesTests(unittest.TestCase):
         self.raw = json.loads((HERE / 'hondo_initial_places.json').read_text(encoding='utf-8'))
     def test_exact_payload(self):
         self.assertEqual(load_initial_places(), self.raw)
-        self.assertEqual(len(self.raw), 12)
+        self.assertEqual(len(self.raw), 19)
         self.assertEqual(sum(p['kind']=='help' for p in self.raw), 7)
-        self.assertEqual(sum(p['kind']=='danger' for p in self.raw), 5)
+        self.assertEqual(sum(p['kind']=='danger' for p in self.raw), 12)
     def test_invalid_inputs(self):
         for field, value in [('latitude', True), ('latitude', float('nan')), ('longitude', 0), ('kind', 'safe'), ('category', 'child110'), ('place_type', 'danger'), ('text', ''), ('id', 'bad')]:
             with self.subTest(field=field):
@@ -49,7 +49,7 @@ class InitialPlacesTests(unittest.TestCase):
         env=dict(load_data=lambda:data, get_friend_ids=lambda data,uid:['b'] if uid=='a' else [], jsonify=lambda obj:obj, VALID_PLACE_KINDS={'help','danger'}, VERIFIED_SEED_POSTS=[], VERIFIED_CHILD110_SEED_POSTS=[], HONDO_INITIAL_POSTS=load_initial_places())
         exec(compile(ast.Module(body=[fn],type_ignores=[]),'main.py','exec'),env)
         for _ in range(3):
-            posts=env['get_hazards']({'id':'a'})['posts']; self.assertEqual([p['id'] for p in posts[:2]],['friend','own']); self.assertEqual(posts[2:],self.raw); self.assertEqual(len({p['id'] for p in posts}),14)
+            posts=env['get_hazards']({'id':'a'})['posts']; self.assertEqual([p['id'] for p in posts[:2]],['friend','own']); self.assertEqual(posts[2:],self.raw); self.assertEqual(len({p['id'] for p in posts}),21)
         self.assertEqual(env['get_hazards']({'id':'c'})['posts'][1:],self.raw)
         self.assertEqual(data,before)
         env['HONDO_INITIAL_POSTS']=[]

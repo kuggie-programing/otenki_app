@@ -2,7 +2,7 @@
 import unittest, tempfile, json, threading, base64, os
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path, merge_append_only_users
+from ttt.app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path, merge_append_only_users
 
 class CoreTests(unittest.TestCase):
     def setUp(self):

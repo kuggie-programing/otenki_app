@@ -5,7 +5,7 @@ import logging
 import tempfile
 import unittest
 from pathlib import Path
-from seed_catalog import load_initial_places, parse_initial_places, load_catalog_safely
+from ttt.seed_catalog import load_initial_places, parse_initial_places, load_catalog_safely
 
 HERE = Path(__file__).resolve().parent
 

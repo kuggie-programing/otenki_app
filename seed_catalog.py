@@ -176,6 +176,35 @@ def load_verified_child110_posts(path=None):
 # User-supplied public places: validate the complete batch before exposing it.
 INITIAL_CATALOG = "hondo_initial_places.json"
 INITIAL_PREFIX = "seed:hondo-user-20261130:"
+INITIAL_BATCHES = {
+    INITIAL_PREFIX: ("2026-11-30T00:00:00+09:00", "user-provided-20261130"),
+    "seed:hondo-user-20261213:": ("2026-12-13T00:00:00+09:00", "user-provided-20261213"),
+}
+# Old, unverified map candidates that are now represented in the canonical catalog.
+# Explicit IDs rather than proximity: adjacent, distinct intersections remain distinct.
+LEGACY_DANGER_ALIASES = {
+    "nakayama": "20261213:nakayama", "sato": "20261213:sato",
+    "amako": "20261213:amako", "fiveway": "20261213:mutsumi-fiveway",
+    "ntt": "20261213:ntt", "minato": "20261130:minato",
+    "ezaki": "20261130:ezaki", "suzuki": "20261130:suzuki",
+    "jumanzan": "20261130:juban-cross", "seven": "20261130:seven",
+}
+
+
+def exclude_duplicate_legacy_danger(legacy, canonical):
+    """Prefer the operator-supplied catalog; do not alter any saved user posts.
+
+    An alias is suppressed only while its canonical entry exists. Exact coordinates
+    at 6 decimal places are also suppressed for danger/danger matches.
+    """
+    canonical_ids = {p["id"] for p in canonical if p["kind"] == "danger"}
+    canonical_points = {(round(p["latitude"], 6), round(p["longitude"], 6))
+                        for p in canonical if p["kind"] == "danger"}
+    blocked = {"seed:hondo-minami:" + k for k, v in LEGACY_DANGER_ALIASES.items()
+               if "seed:hondo-user-" + v in canonical_ids}
+    return [p for p in legacy if p["id"] not in blocked
+            and (round(p["latitude"], 6), round(p["longitude"], 6)) not in canonical_points]
+
 INITIAL_CATEGORIES = {
     "help": {"police", "school", "shelter", "store", "public", "trusted", "other"},
     "danger": {"road", "flood", "river", "cliff", "dark", "traffic", "damage", "other"},
@@ -190,9 +219,12 @@ def parse_initial_places(payload):
         if not isinstance(p, dict):
             raise ValueError("初期地点の形式が不正です")
         pid = p.get("id")
-        if not isinstance(pid, str) or not pid.startswith(INITIAL_PREFIX):
+        prefix = next((prefix for prefix in INITIAL_BATCHES
+                       if isinstance(pid, str) and pid.startswith(prefix)), None)
+        if prefix is None:
             raise ValueError("初期地点IDが不正です")
-        suffix = pid[len(INITIAL_PREFIX):]
+        created_at, seed_source = INITIAL_BATCHES[prefix]
+        suffix = pid[len(prefix):]
         if not 1 <= len(suffix) <= 64 or not suffix.isascii() or not all(c.isalnum() or c in "-_" for c in suffix) or pid in ids:
             raise ValueError("初期地点IDが不正または重複しています")
         ids.add(pid)
@@ -202,9 +234,10 @@ def parse_initial_places(payload):
         lat, lon = p.get("latitude"), p.get("longitude")
         if not (_real_in_range(lat, LAT_MIN, LAT_MAX) and _real_in_range(lon, LON_MIN, LON_MAX)):
             raise ValueError("初期地点の座標が不正です")
-        if (lat, lon) in points:
+        point = (round(lat, 6), round(lon, 6))
+        if point in points:
             raise ValueError("初期地点の座標が重複しています")
-        points.add((lat, lon))
+        points.add(point)
         name, description = p.get("place_name"), p.get("text")
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120 or not isinstance(description, str) or not 1 <= len(description.strip()) <= 1000:
             raise ValueError("初期地点名または説明文が不正です")
@@ -215,8 +248,8 @@ def parse_initial_places(payload):
             "place_type": kind, "category": category, "place_name": name,
             "image": "", "text": description, "latitude": lat, "longitude": lon,
             "location_label": "熊本県天草市（提供された位置情報）",
-            "created_at": "2026-11-30T00:00:00+09:00",
-            "system_seed": True, "seed_source": "user-provided-20261130",
+            "created_at": created_at,
+            "system_seed": True, "seed_source": seed_source,
         })
     return result
 

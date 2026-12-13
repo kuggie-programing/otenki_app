@@ -2,7 +2,7 @@ import json
 import unittest
 from copy import deepcopy
 from pathlib import Path
-from seed_catalog import load_verified_child110_posts, parse_verified_child110_posts
+from ttt.seed_catalog import load_verified_child110_posts, parse_verified_child110_posts
 
 HERE = Path(__file__).resolve().parent
 

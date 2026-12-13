@@ -21,10 +21,10 @@ from collections import deque
 from pathlib import Path
 from app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path, merge_append_only_users
 from seed_catalog import (load_verified_seed_posts, load_verified_child110_posts,
-                          load_initial_places, load_catalog_safely)
+                          load_initial_places, load_catalog_safely, exclude_duplicate_legacy_danger)
 
 BASE_DIR = Path(__file__).resolve().parent
-APP_VERSION = "20261212-community-form1"
+APP_VERSION = "20261213-community-seed2"
 try:
     from dotenv import load_dotenv
     load_dotenv(BASE_DIR / ".env", override=False)
@@ -134,6 +134,8 @@ VERIFIED_CHILD110_SEED_POSTS, CHILD110_CATALOG_OK = load_catalog_safely(
     load_verified_child110_posts, BASE_DIR / "hondo_child110_seed.json", app.logger)
 HONDO_INITIAL_POSTS, INITIAL_CATALOG_OK = load_catalog_safely(
     load_initial_places, BASE_DIR / "hondo_initial_places.json", app.logger)
+# Avoid showing historical candidate pins twice if they are later enabled.
+VERIFIED_SEED_POSTS = exclude_duplicate_legacy_danger(VERIFIED_SEED_POSTS, HONDO_INITIAL_POSTS)
 
 DATA_FILE = resolve_runtime_data_file()
 

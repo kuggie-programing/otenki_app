@@ -121,7 +121,7 @@ class APITests(unittest.TestCase):
         self.assertEqual(r.status_code,200)
         self.assertEqual(r.headers.get("Cache-Control"),"no-store")
         self.assertEqual(r.get_json()["app"],"otenki")
-        self.assertEqual(r.get_json()["initial_places_count"],12)
+        self.assertEqual(r.get_json()["initial_places_count"],19)
         self.assertTrue(r.get_json()["seed_catalogs_ok"])
     def test_family_map_privacy_and_disconnect(self):
         a=self.register("alpha_key","A");b=self.register("beta_key","B");c=self.register("charlie_key","C")
@@ -145,10 +145,10 @@ class APITests(unittest.TestCase):
         self.assertEqual(self.req("/api/hazards").status_code,401)
         for key in ("seed-alpha", "seed-beta", "seed-alpha"):
             posts = self.req("/api/hazards", key=key).get_json()["posts"]
-            self.assertEqual(len(posts), 12)
-            self.assertEqual(len({p["id"] for p in posts}), 12)
+            self.assertEqual(len(posts), 19)
+            self.assertEqual(len({p["id"] for p in posts}), 19)
             self.assertEqual(sum(p["kind"] == "help" for p in posts), 7)
-            self.assertEqual(sum(p["kind"] == "danger" for p in posts), 5)
+            self.assertEqual(sum(p["kind"] == "danger" for p in posts), 12)
             self.assertTrue(all(p["system_seed"] for p in posts))
         self.assertEqual(self.req("/api/hazards/" + posts[0]["id"], "DELETE", key="seed-alpha").status_code, 404)
         self.assertEqual(self.mod.load_data(), before)

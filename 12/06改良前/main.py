@@ -19,7 +19,7 @@ import queue
 from urllib.parse import urlparse
 from collections import deque
 from pathlib import Path
-from app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path, merge_append_only_users
+from ttt.app_core import JsonStore, DataStoreError, normalize_key, hash_key, decode_key_header, find_account, resolve_data_path, merge_append_only_users
 
 BASE_DIR = Path(__file__).resolve().parent
 APP_VERSION = "20261006-final-audited1"

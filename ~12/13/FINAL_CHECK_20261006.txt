@@ -1,0 +1,29 @@
+まいにち防災 再最終監査 2026-10-06
+対象: ACCOUNT_SAFE_FINAL
+
+今回の追加修正
+- アカウント本体だけでなく、家族申請・家族接続・まちの記録・Push購読の read→変更→save を同一ロック内に統一。
+- Gunicorn 1 worker / 4 threads で同時処理された場合に、古いスナップショットが別更新を巻き戻す余地を塞いだ。
+- 見た目側ファイル（index.html/main.js/app.css/画像/manifest/sw.js）は直前ACCOUNT_SAFE版から変更なし。
+
+再確認結果
+- ZIP元ファイル構成: 完全版。実データ otenki_data.json は同梱しない。
+- Python構文: PASS
+- JavaScript構文: PASS
+- test_core.py: 16/16 PASS
+- アカウント: 同一キー2回目登録は409 KEY_ALREADY_REGISTERED、ユーザー数は増えない: PASS
+- ログアウトなし: 登録後、同一保存ファイルを新しいJsonStoreで読み直し、同じIDを認証: PASS
+- 古い users={} 保存: 既存アカウント保持: PASS
+- 並行更新: data_transaction下で4件同時read-modify-writeして全件保持: PASS
+- ログイン画面: handleAuth('login') は /api/account/login のみ呼び、/registerを呼ばない: PASS
+- 持ち物自由追加: 「予備電池」を追加→自動選択→下書き本体/予備保存: PASS
+- HTML重複ID: 0
+- inline onclick 未定義関数: 0
+- JavaScript重複function宣言: 0
+- トップレベル画面のホーム戻り系: 各画面0または1。二重表示なし。
+- 明日のそなえSTEP内の「←戻る」はSTEP移動で、同時表示されるホーム戻り重複ではない。
+
+制限
+- この作業環境にはFlaskパッケージがなく、ネット接続も不可のため test_app.py をFlask test_clientでは実行できない。
+- 代わりにFlask最小スタブで main.py の登録・ログイン・保存関数を直接実行し、上記認証/保存テストを通した。
+- Render本番のPersistent Disk実体はここから確認できない。Persistent DiskのマウントとOTENKI_DATA_FILE設定は本番側で維持すること。
